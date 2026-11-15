@@ -270,6 +270,18 @@ if [ "${PIXEL_CHECKS}" = "true" ]; then
     fi
 fi
 
+# Check: no JS exception from the extension while dimmed (cursor cloning
+# starts with the dimming). A JS ERROR line is followed by its stack, so
+# look for the extension's files in the lines after it.
+sleep 2
+if grep -A8 "JS ERROR" "${LOG}" 2>/dev/null | grep -q "${UUID}"; then
+    echo "  FAIL: JS exception from the extension while dimmed"
+    grep -A8 "JS ERROR" "${LOG}" | head -20
+    kill "${GS_PID}" 2>/dev/null || true
+    exit 1
+fi
+echo "  PASS: no JS exceptions from the extension while dimmed"
+
 kill "${GS_PID}" 2>/dev/null || true
 wait "${GS_PID}" 2>/dev/null || true
 kill "${LOGIND_PID}" 2>/dev/null || true
