@@ -102,6 +102,67 @@ In repo Settings → Environments → ego-deploy:
 
 The environment protection means no workflow — including one pushed by an agent — can access those credentials without your explicit approval click.
 
+## Code Style: Write Like a Human Maintainer
+
+e.g.o rejects code that reads as AI-generated (v54 was rejected for
+this, citing unnecessary try/catch). Reviewers follow
+https://gjs.guide/extensions/review-guidelines/best-practices.html and
+https://gjs.guide/extensions/review-guidelines/review-guidelines.html.
+Everything under `src/` ships to e.g.o, so these rules apply to it.
+
+**No defensive code without a concrete reason.**
+- No `try`/`catch` around calls that don't throw in normal use:
+  `destroy()`, `connect()`, `disconnect()`, `remove_effect()`,
+  `GLib.Source.remove()`, etc. Never write an empty `catch {}`.
+  Use `try` only around real failure points (D-Bus calls, parsing
+  external data), and handle or log the error there.
+- No `?.`, `typeof x === 'function'` or `!== undefined` checks on
+  methods and objects that always exist on every supported GNOME
+  version. Version checks are only for real API differences between
+  versions, and each one gets a `// In GS XX, ...` comment (see
+  Backward Compatibility Patterns below). Remove them when the old
+  version is dropped from `shell-version`.
+- No `_destroyed` / `_enabled` flags guarding against double calls.
+  Fix the lifecycle instead: after `destroy()`, null the reference.
+- No "fallback for environments where X is unavailable" branches for
+  environments we don't support.
+
+**Comments explain why, not what.**
+- Don't narrate code (`// Remove effects from actors`), restate a
+  function name, or explain basic JS.
+- Keep comments short. A non-obvious GNOME/Mutter quirk gets one or
+  two lines with the reason; a longer story belongs in the commit
+  message.
+- No changelog-style comments in code (`now`, `previously`, `fixed`,
+  `From PR #81 by ...`, `Local additions: ...`). History goes in git.
+- No comments addressed to a reader or agent (`NOTE:`, `IMPORTANT:`,
+  `Make sure to ...`).
+
+**Structure.**
+- Each class cleans up what it creates (signals, sources, effects,
+  actors) in its own `disable()`/`destroy()`, in reverse order of
+  creation. Keep `enable()` and `disable()` next to each other.
+- Remove an existing timeout right before creating its replacement.
+- Extract repeated blocks into a helper rather than copy-pasting.
+  For example, the "disconnect + remove_effect" pair in the shader
+  code should be one helper.
+- Prefer smaller single-purpose modules over growing `extension.js`.
+  Modules loaded only by prefs go under `prefs/`. Shared modules must
+  not import St, Clutter, Gtk, Gdk or Adw.
+- Use `constructor()` rather than `_init()` in new GObject subclasses.
+- Logging goes through the logger, and debug output stays behind the
+  debug setting (e.g.o rejects excessive logging).
+- Don't add files the extension doesn't need at runtime to the zip.
+
+**Before submitting to e.g.o:** read the diff as a reviewer would
+(`git diff <last-release-tag> -- src/`). Grep for `catch (_e)`, `?.`,
+`typeof .* === 'function'`, and long comment blocks, and justify or
+delete each one. Also check for what Shexli (the checker on the e.g.o
+review page) flags: synchronous file IO, and APIs that were removed in
+any GNOME version listed in `shell-version`.
+Write e.g.o review replies and GitHub comments briefly and in the
+maintainer's own voice; don't paste long generated explanations.
+
 ## Backward Compatibility Patterns
 
 To maintain compatibility with older GNOME Shell versions, check for API existence before using:
