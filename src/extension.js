@@ -17,7 +17,6 @@
 
 import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import * as PointerWatcher from 'resource:///org/gnome/shell/ui/pointerWatcher.js';
 import {QuickSlider} from 'resource:///org/gnome/shell/ui/quickSettings.js';
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -31,7 +30,7 @@ import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import * as Logger from './logger.js';
 import * as Utils from './utils.js';
-import { MouseSpriteContent } from './cursor.js';
+import { MouseSpriteContent, CursorTrackerPointerWatcher } from './cursor.js';
 
 export default class SoftBrightnessExtension extends Extension {
     constructor(...args) {
@@ -694,17 +693,15 @@ class CursorManager {
 
         this._cursorActor = new Clutter.Actor();
         this._cursorActor.add_child(this._cursorSprite);
-        this._cursorWatcher = PointerWatcher.getPointerWatcher();
+        this._cursorWatcher = new CursorTrackerPointerWatcher(this._cursorTracker);
 
         if (this._cursorWatch == null) {
             this._overlayManager.addActor(this._cursorActor);
             this._cursorChangedConnection = this._cursorTracker.connect(
                 'cursor-changed', this._updateMouseSprite.bind(this));
             this._cursorVisibilityChangedConnection = this._cursorTracker.connect(
-                'visibility-changed', this._onCursorVisibilityChanged.bind(this));
-            const interval = 1000 / 60;
-            this._logger.log_debug('_startCloningMouse(): watch interval = ' + interval + ' ms');
-            this._cursorWatch = this._cursorWatcher.addWatch(interval, this._updateMousePosition.bind(this));
+                'visibility-changed', this._updateMouseSprite.bind(this));
+            this._cursorWatch = this._cursorWatcher.addWatch(this._updateMousePosition.bind(this));
 
             this._updateMouseSprite();
             this._updateMousePosition();
@@ -762,15 +759,8 @@ class CursorManager {
         });
     }
 
-    _onCursorVisibilityChanged() {
-        this._updateMouseSprite();
-        // Mutter shows the system cursor again on pointer events.
-        if (this._cursorHidden && this._cursorTracker.get_pointer_visible())
-            this._cursorTracker.set_pointer_visible(false);
-    }
-
     _showSystemCursor() {
-        const seat = Clutter.get_default_backend().get_default_seat();
+        const seat = global.stage.context.get_backend().get_default_seat();
 
         if (this._cursorUnfocusInhibited) {
             seat.uninhibit_unfocus();
@@ -779,12 +769,12 @@ class CursorManager {
 
         if (this._cursorHidden) {
             this._cursorHidden = false;
-            this._cursorTracker.set_pointer_visible(true);
+            this._cursorTracker.uninhibit_cursor_visibility();
         }
     }
 
     _hideSystemCursor() {
-        const seat = Clutter.get_default_backend().get_default_seat();
+        const seat = global.stage.context.get_backend().get_default_seat();
 
         if (!this._cursorUnfocusInhibited) {
             seat.inhibit_unfocus();
@@ -793,7 +783,7 @@ class CursorManager {
 
         if (!this._cursorHidden) {
             this._cursorHidden = true;
-            this._cursorTracker.set_pointer_visible(false);
+            this._cursorTracker.inhibit_cursor_visibility();
         }
     }
 }

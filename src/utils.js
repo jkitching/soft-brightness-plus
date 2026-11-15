@@ -21,13 +21,11 @@ import Gio from 'gi://Gio';
 const DisplayConfigInterface = `
 <node>
   <interface name="org.gnome.Mutter.DisplayConfig">
-    <method name="GetResources">
+    <method name="GetCurrentState">
       <arg name="serial" direction="out" type="u" />
-      <arg name="crtcs" direction="out" type="a(uxiiiiiuaua{sv})" />
-      <arg name="outputs" direction="out" type="a(uxiausauaua{sv})" />
-      <arg name="modes" direction="out" type="a(uxuudu)" />
-      <arg name="max_screen_width" direction="out" type="i" />
-      <arg name="max_screen_height" direction="out" type="i" />
+      <arg name="monitors" direction="out" type="a((ssss)a(siiddada{sv})a{sv})" />
+      <arg name="logical_monitors" direction="out" type="a(iiduba(ssss)a{sv})" />
+      <arg name="properties" direction="out" type="a{sv}" />
     </method>
     <signal name="MonitorsChanged" />
   </interface>
@@ -44,28 +42,18 @@ export function newDisplayConfig(callback) {
     );
 }
 
+// Calls back with [[displayName, connector], ...] for the physical monitors.
 export function getMonitorConfig(displayConfigProxy, callback) {
-    displayConfigProxy.GetResourcesRemote((result) => {
-        if (result.length <= 2) {
-            callback(null, 'Cannot get DisplayConfig: No outputs in GetResources()');
-        } else {
-            const monitors = [];
-            for (let i = 0; i < result[2].length; i++) {
-                const output = result[2][i];
-                if (output.length <= 7) {
-                    callback(null, 'Cannot get DisplayConfig: No properties on output #' + i);
-                    return;
-                }
-                const props = output[7];
-                const displayName = props['display-name'].get_string()[0];
-                const connectorName = output[4];
-                if (!displayName || displayName == '') {
-                    const displayName = 'Monitor on output ' + connectorName;
-                }
-                monitors.push([displayName, connectorName]);
-            }
-            callback(monitors, null);
+    displayConfigProxy.GetCurrentStateRemote((result, error) => {
+        if (error) {
+            callback(null, error);
+            return;
         }
+        const monitors = result[1].map(([[connector], _modes, props]) => {
+            const displayName = props['display-name']?.unpack() || `Monitor on output ${connector}`;
+            return [displayName, connector];
+        });
+        callback(monitors, null);
     });
 }
 

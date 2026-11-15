@@ -15,7 +15,9 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
+import Meta from 'gi://Meta';
 
 // Copied almost verbatim from ui/magnifier.js.
 export const MouseSpriteContent = GObject.registerClass({
@@ -64,3 +66,32 @@ export const MouseSpriteContent = GObject.registerClass({
             this.invalidate_size();
     }
 });
+
+// Calls fn at most once per frame while the pointer moves. GNOME 51 removed
+// ui/pointerWatcher.js; this follows the cursor tracker like the magnifier.
+export class CursorTrackerPointerWatcher {
+    constructor(cursorTracker) {
+        this._cursorTracker = cursorTracker;
+    }
+
+    addWatch(fn) {
+        const laters = global.compositor.get_laters();
+        let laterId = 0;
+        const positionId = this._cursorTracker.connect('position-invalidated', () => {
+            if (laterId)
+                return;
+            laterId = laters.add(Meta.LaterType.BEFORE_REDRAW, () => {
+                laterId = 0;
+                fn();
+                return GLib.SOURCE_REMOVE;
+            });
+        });
+        return {
+            remove: () => {
+                this._cursorTracker.disconnect(positionId);
+                if (laterId)
+                    laters.remove(laterId);
+            },
+        };
+    }
+}
