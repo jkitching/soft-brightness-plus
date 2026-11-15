@@ -629,7 +629,7 @@ class CursorManager {
     }
 
     _update() {
-        const newCloned = this._cloneMouseSetting && this._active;
+        const newCloned = !!(this._cloneMouseSetting && this._active);
         if (newCloned === this._cloned) {
             return;
         }
