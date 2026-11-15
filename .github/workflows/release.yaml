@@ -49,6 +49,9 @@ jobs:
       - name: Build extension zip
         run: make zip VERSION=${{ steps.ver.outputs.version }}
 
+      - name: Check with shexli (e.g.o's upload checker)
+        run: make shexli VERSION=${{ steps.ver.outputs.version }}
+
       - name: Extract release notes from README
         run: |
           VERSION="${{ steps.ver.outputs.version }}"

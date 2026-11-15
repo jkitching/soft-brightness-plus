@@ -17,7 +17,7 @@ MO_FILES := $(addprefix $(BUILD_DIR)/locale/,$(addsuffix /LC_MESSAGES/$(DOMAIN).
 # Derive VCS tag from git (falls back to "unknown")
 VCS_TAG := $(shell git describe --tags --long --always 2>/dev/null || echo unknown)
 
-.PHONY: all zip dist install clean test test-e2e test-e2e-gnome49 screenshot
+.PHONY: all zip dist install clean test test-e2e test-e2e-gnome49 screenshot shexli
 
 all: $(BUILD_DIR)/metadata.json $(BUILD_DIR)/schemas/gschemas.compiled $(MO_FILES)
 
@@ -93,5 +93,20 @@ screenshot: zip
 	test/screenshots.sh
 
 # ── clean ─────────────────────────────────────────────────────────────────────
+# ── shexli (the checker e.g.o runs on uploads) ───────────────────────────────
+# Fails on shexli errors. EGO-M-004 is ignored because shexli 0.2.1 treats
+# GNOME 51 as a future release; the copy e.g.o runs accepts it.
+SHEXLI_VERSION := 0.2.1
+SHEXLI_VENV    := .venv-shexli
+SHEXLI_IGNORE  := EGO-M-004
+
+$(SHEXLI_VENV)/bin/shexli:
+	python3 -m venv $(SHEXLI_VENV)
+	$(SHEXLI_VENV)/bin/pip install -q shexli==$(SHEXLI_VERSION)
+
+shexli: zip $(SHEXLI_VENV)/bin/shexli
+	python3 test/shexli-check.py --shexli $(SHEXLI_VENV)/bin/shexli \
+	  $(addprefix --ignore ,$(SHEXLI_IGNORE)) $(BUILD_DIR)/extension.zip
+
 clean:
 	rm -rf $(BUILD_DIR)

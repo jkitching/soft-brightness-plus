@@ -38,6 +38,9 @@ jobs:
       - name: Build extension
         run: make zip
 
+      - name: Check with shexli (e.g.o's upload checker)
+        run: make shexli
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
