@@ -17,28 +17,25 @@
 
 import Gio from 'gi://Gio';
 
-let cachedDisplayConfigProxy = null;
+// The part of org.gnome.Mutter.DisplayConfig that is used.
+const DisplayConfigInterface = `
+<node>
+  <interface name="org.gnome.Mutter.DisplayConfig">
+    <method name="GetResources">
+      <arg name="serial" direction="out" type="u" />
+      <arg name="crtcs" direction="out" type="a(uxiiiiiuaua{sv})" />
+      <arg name="outputs" direction="out" type="a(uxiausauaua{sv})" />
+      <arg name="modes" direction="out" type="a(uxuudu)" />
+      <arg name="max_screen_width" direction="out" type="i" />
+      <arg name="max_screen_height" direction="out" type="i" />
+    </method>
+    <signal name="MonitorsChanged" />
+  </interface>
+</node>`;
 
-function getDisplayConfigProxy(extPath) {
-    if (cachedDisplayConfigProxy == null) {
-        let xml = null;
-        const file = Gio.File.new_for_path(extPath + '/dbus-interfaces/org.gnome.Mutter.DisplayConfig.xml');
-        try {
-            const [ok, bytes] = file.load_contents(null);
-            if (ok) {
-                xml = new TextDecoder().decode(bytes);
-            }
-        } catch (e) {
-            console.error('failed to load DisplayConfig interface XML');
-            throw e;
-        }
-        cachedDisplayConfigProxy = Gio.DBusProxy.makeProxyWrapper(xml);
-    }
-    return cachedDisplayConfigProxy;
-}
+const DisplayConfigProxy = Gio.DBusProxy.makeProxyWrapper(DisplayConfigInterface);
 
-export function newDisplayConfig(extPath, callback) {
-    const DisplayConfigProxy = getDisplayConfigProxy(extPath);
+export function newDisplayConfig(callback) {
     new DisplayConfigProxy(
         Gio.DBus.session,
         'org.gnome.Mutter.DisplayConfig',

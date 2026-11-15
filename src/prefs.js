@@ -106,7 +106,7 @@ const PreferencesPage = GObject.registerClass(class PreferencesPage extends Adw.
                 title: _('Built-in monitor:'),
                 subtitle: this._getDescription('builtin-monitor'),
             });
-            Utils.newDisplayConfig(this._metadata['path'], (function(proxy, error) {
+            Utils.newDisplayConfig((function(proxy, error) {
                 if (error) {
                     console.log('Cannot get DisplayConfig: ' + error);
                     return;

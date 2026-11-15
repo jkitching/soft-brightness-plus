@@ -56,7 +56,7 @@ export default class SoftBrightnessExtension extends Extension {
         this._logger.log_debug('enable(), session mode = ' + Main.sessionMode.currentMode);
         this._logger.logVersion();
 
-        this._monitorManager = new MonitorManager(this._logger, this._settings, this.path);
+        this._monitorManager = new MonitorManager(this._logger, this._settings);
         this._overlayManager = new OverlayManager(this._logger, this._settings, this._monitorManager);
         this._cursorManager = new CursorManager(this._logger, this._settings, this._overlayManager);
         this._indicatorManager = new IndicatorManager(this._logger, this._settings);
@@ -703,7 +703,7 @@ class CursorManager {
             this._cursorChangedConnection = this._cursorTracker.connect(
                 'cursor-changed', this._updateMouseSprite.bind(this));
             this._cursorVisibilityChangedConnection = this._cursorTracker.connect(
-                'visibility-changed', this._updateMouseSprite.bind(this));
+                'visibility-changed', this._onCursorVisibilityChanged.bind(this));
             const interval = 1000 / 60;
             this._logger.log_debug('_startCloningMouse(): watch interval = ' + interval + ' ms');
             this._cursorWatch = this._cursorWatcher.addWatch(interval, this._updateMousePosition.bind(this));
@@ -763,6 +763,13 @@ class CursorManager {
         });
     }
 
+    _onCursorVisibilityChanged() {
+        this._updateMouseSprite();
+        // Mutter shows the system cursor again on pointer events.
+        if (this._cursorHidden && this._cursorTracker.get_pointer_visible())
+            this._cursorTracker.set_pointer_visible(false);
+    }
+
     _showSystemCursor() {
         const seat = Clutter.get_default_backend().get_default_seat();
 
@@ -773,7 +780,7 @@ class CursorManager {
 
         if (this._cursorHidden) {
             this._cursorHidden = false;
-            this._cursorTracker.uninhibit_cursor_visibility();
+            this._cursorTracker.set_pointer_visible(true);
         }
     }
 
@@ -787,7 +794,7 @@ class CursorManager {
 
         if (!this._cursorHidden) {
             this._cursorHidden = true;
-            this._cursorTracker.inhibit_cursor_visibility();
+            this._cursorTracker.set_pointer_visible(false);
         }
     }
 }
@@ -969,10 +976,9 @@ class OverlayManager {
 
 // Monitor change handling
 class MonitorManager {
-    constructor(logger, settings, extPath) {
+    constructor(logger, settings) {
         this._logger = logger;
         this._settings = settings;
-        this._extPath = extPath;
 
         this._monitorsChangedConnection = null;
         this._displayConfigProxy = null;
@@ -984,7 +990,7 @@ class MonitorManager {
     enable() {
         this._logger.log_debug('_enableMonitor2ing()');
         this._backendManager = global.backend.get_monitor_manager();
-        Utils.newDisplayConfig(this._extPath, (proxy, error) => {
+        Utils.newDisplayConfig((proxy, error) => {
             if (error) {
                 this._logger.log('newDisplayConfig() callback: Cannot get Display Config: ' + error);
                 return;
