@@ -352,7 +352,7 @@ describe('OverlayManager: overlay mode', () => {
     });
 
     test('falls back to Meta unredirect API before GS 48', () => {
-        delete global.compositor;
+        global.compositor = {};
         const { om } = makeOverlayMode();
         assert.doesNotThrow(() => { om.show(0.5); om.hide(); });
     });

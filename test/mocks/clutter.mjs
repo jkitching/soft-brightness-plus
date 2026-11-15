@@ -56,7 +56,10 @@ class Actor {
     set(props) { Object.assign(this, props); }
     show() { this.visible = true; }
     hide() { this.visible = false; }
-    destroy() { this.emit('destroy'); }
+    destroy() {
+        this.emit('destroy');
+        this._parent?.remove_child(this);
+    }
 }
 
 export const invalidateCalls = [];

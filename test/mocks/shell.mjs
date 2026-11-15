@@ -4,7 +4,7 @@ export const _mockScreenshotProto = {
     screenshot_area: function(...args) { return Promise.resolve(); },
     screenshot_finish: function(...args) {},
     screenshot_area_finish: function(...args) {},
-    // screenshot_stage_to_content intentionally absent to test conditional
+    screenshot_stage_to_content: function(...args) { return Promise.resolve(); },
 };
 
 function Screenshot() {}

@@ -19,14 +19,9 @@ import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 
-// Stand-in for ui/pointerWatcher.js on GS 51+, which removed it: follows
-// the pointer through the cursor tracker's position-invalidated signal,
-// coalesced to one callback per frame with a BEFORE_REDRAW later, like
-// ui/magnifier.js.  Only the addWatch()/remove() subset CursorManager
-// uses is provided.  Not used before GS 51: before mutter 50 the signal
-// was emitted from meta_display_handle_event(), which skips captured input.
-//
-// From upstream PR #81 by Clément Gayot (Striffly on GitHub).
+// Replaces ui/pointerWatcher.js, which GS 51 removed. Like the magnifier,
+// it follows the cursor tracker's position-invalidated signal, at most once
+// per frame. Before GS 51 that signal missed motion during grabs.
 export class CursorTrackerPointerWatcher {
     constructor(cursorTracker) {
         this._cursorTracker = cursorTracker;
@@ -56,28 +51,16 @@ export class CursorTrackerPointerWatcher {
     }
 }
 
-// Copied almost verbatim from GNOME Shell 49 ui/magnifier.js.  Local
-// additions: the spriteScale getter (used to normalize the cursor
-// hotspot) and the texture node name.
-//
-// Scale handling: cursor sprite textures arrive at different scales
-// depending on the surface under the pointer (shell chrome vs app
-// windows vs XWayland).  The content reports its preferred size in
-// logical pixels by dividing the texture size by the guessed sprite
-// scale, so the rendered cursor size stays constant across surfaces.
+// Based on MouseSpriteContent in GNOME Shell's ui/magnifier.js.
 export const MouseSpriteContent = GObject.registerClass({
     Implements: [Clutter.Content],
 }, class MouseSpriteContent extends GObject.Object {
-    _init() {
-        super._init();
+    constructor() {
+        super();
         this._scale = 1.0;
-        this._monitorScale = 1.0;
         this._texture = null;
     }
 
-    // Scale factor from texture pixels to displayed (logical) pixels.
-    // Hotspot coordinates arrive in texture pixels and must be divided
-    // by this before being used as actor translations.
     get spriteScale() {
         return this._scale;
     }
@@ -119,7 +102,7 @@ export const MouseSpriteContent = GObject.registerClass({
     }
 
     _recomputeScale() {
-        let scale = this._textureScale() / this._monitorScale;
+        const scale = this._textureScale();
 
         if (this._scale !== scale) {
             this._scale = scale;
@@ -146,14 +129,5 @@ export const MouseSpriteContent = GObject.registerClass({
             this._recomputeScale();
             this.invalidate_size();
         }
-    }
-
-    // Intentionally unused by the extension (kept for upstream parity):
-    // the clone lives in uiGroup's logical coordinate space, so the
-    // monitor scale stays at 1.0, unlike the magnifier's zoom regions.
-    set monitorScale(monitorScale) {
-        this._monitorScale = monitorScale;
-        if (this._recomputeScale())
-            this.invalidate_size();
     }
 });

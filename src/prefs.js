@@ -28,9 +28,7 @@ import * as Config from 'resource:///org/gnome/Shell/Extensions/js/misc/config.j
 
 import * as Utils from './utils.js';
 
-// In GS 51, Shell.GLSLEffect was removed; until the shader is ported,
-// the extension always uses the overlay there (see SHADER_SUPPORTED in
-// extension.js).
+// In GS 51, Shell.GLSLEffect was removed; see SHADER_SUPPORTED in extension.js.
 const SHADER_AVAILABLE = parseInt(Config.PACKAGE_VERSION) < 51;
 
 export default class SoftBrightnessPreferences extends ExtensionPreferences {
@@ -53,7 +51,6 @@ const PreferencesPage = GObject.registerClass(class PreferencesPage extends Adw.
                 title: _('Control overlay brightness independently'),
                 subtitle: _('Show a separate slider in the quick settings menu.'),
             });
-            // Inverted binding: when switch is ON, use-backlight is false
             this._settings.bind('use-backlight', this.enabled_control, 'active', Gio.SettingsBindFlags.INVERT_BOOLEAN);
             group.add(this.enabled_control);
 
@@ -78,7 +75,7 @@ const PreferencesPage = GObject.registerClass(class PreferencesPage extends Adw.
                 title: _('Built-in monitor:'),
                 subtitle: this._getDescription('builtin-monitor'),
             });
-            Utils.newDisplayConfig(this._metadata['path'], (function(proxy, error) {
+            Utils.newDisplayConfig((proxy, error) => {
                 if (error) {
                     console.log('Cannot get DisplayConfig: ' + error);
                     return;
@@ -87,14 +84,13 @@ const PreferencesPage = GObject.registerClass(class PreferencesPage extends Adw.
                 this._bindBuiltinMonitorControl();
                 this.displayConfigProxy.connectSignal('MonitorsChanged', this._refreshMonitors.bind(this));
                 this._refreshMonitors();
-            }).bind(this));
+            });
             group.add(this.builtinMonitorControl);
 
-            // Order matches the dimming-mode enum values (overlay=0, shader=1).
+            // Same order as the dimming-mode enum.
             const dimmingModel = new Gtk.StringList();
             dimmingModel.append(_('Overlay'));
             dimmingModel.append(_('Shader'));
-            // Short subtitle here; the schema description has the details.
             this.dimming_mode_control = new Adw.ComboRow({
                 title: _('Dimming method:'),
                 subtitle: SHADER_AVAILABLE

@@ -1,14 +1,12 @@
 // Mock for gi://GObject
 //
-// GJS's registerClass wires _init() to run at construction time; without
-// that, classes written GJS-style (all setup in _init, no constructor)
-// would never initialize. Wrap the class so `new Klass(...args)` calls
-// _init(...args), matching GJS semantics closely enough for tests.
+// GJS runs both constructor(...args) and _init(...args) on construction,
+// so classes may do their setup in either. Wrap the class to match.
 function wireInit(klass) {
     if (typeof klass.prototype._init !== 'function') return klass;
     return class extends klass {
         constructor(...args) {
-            super();
+            super(...args);
             this._init(...args);
         }
     };

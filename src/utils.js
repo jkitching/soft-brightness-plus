@@ -17,8 +17,7 @@
 
 import Gio from 'gi://Gio';
 
-// Only the subset of org.gnome.Mutter.DisplayConfig we call.  Inlined rather
-// than read from disk to avoid synchronous file IO in the shell process.
+// The part of org.gnome.Mutter.DisplayConfig that is used.
 const DisplayConfigInterface = `
 <node>
   <interface name="org.gnome.Mutter.DisplayConfig">
@@ -28,92 +27,64 @@ const DisplayConfigInterface = `
       <arg name="logical_monitors" direction="out" type="a(iiduba(ssss)a{sv})" />
       <arg name="properties" direction="out" type="a{sv}" />
     </method>
+    <signal name="MonitorsChanged" />
   </interface>
 </node>`;
 
-let cachedDisplayConfigProxy = null;
+const DisplayConfigProxy = Gio.DBusProxy.makeProxyWrapper(DisplayConfigInterface);
 
-function getDisplayConfigProxy() {
-    if (cachedDisplayConfigProxy == null)
-        cachedDisplayConfigProxy = Gio.DBusProxy.makeProxyWrapper(DisplayConfigInterface);
-    return cachedDisplayConfigProxy;
-}
-
-export function newDisplayConfig(extPath, callback) {
-    const DisplayConfigProxy = getDisplayConfigProxy();
+export function newDisplayConfig(callback, cancellable = null) {
     new DisplayConfigProxy(
         Gio.DBus.session,
         'org.gnome.Mutter.DisplayConfig',
         '/org/gnome/Mutter/DisplayConfig',
-        callback
+        callback,
+        cancellable
     );
 }
 
-export function getMonitorConfig(displayConfigProxy, callback) {
+// Calls back with [[displayName, connector], ...] for the physical monitors.
+export function getMonitorConfig(displayConfigProxy, callback, cancellable = null) {
     // GetResources is deprecated and crashes mutter on cold boot (GNOME 46+).
-    // GetCurrentState returns physical monitors at result[1], each structured as
-    // ((ssss) modes props) where ssss = (connector, vendor, product, serial).
-    displayConfigProxy.GetCurrentStateRemote((result) => {
-        if (result.length < 2) {
-            callback(null, 'Cannot get DisplayConfig: No data in GetCurrentState()');
+    displayConfigProxy.GetCurrentStateRemote((result, error) => {
+        if (error) {
+            callback(null, error);
             return;
         }
-        const monitors = [];
-        const physicalMonitors = result[1];
-        for (let i = 0; i < physicalMonitors.length; i++) {
-            const monitor = physicalMonitors[i];
-            const connectorName = monitor[0][0];
-            const props = monitor[2];
-            let displayName = props['display-name'] ? props['display-name'].get_string()[0] : '';
-            if (!displayName || displayName == '') {
-                displayName = 'Monitor on output ' + connectorName;
-            }
-            monitors.push([displayName, connectorName]);
-        }
+        const monitors = result[1].map(([[connector], _modes, props]) => {
+            const displayName = props['display-name']?.unpack() || `Monitor on output ${connector}`;
+            return [displayName, connector];
+        });
         callback(monitors, null);
-    });
+    }, cancellable);
 }
 
-// Patches the given function with a preHook and optional postHook.  Returns a
-// callback that, when run, removes the hooks and restores original functionality.
+// Wraps object[fname] so that preHook runs before it and postHook after it,
+// and returns a function that restores the original.
 //
-// If preHook returns a Promise, the original function is deferred until the
-// Promise resolves.  This allows async pre-work (e.g. a GLib timeout to wait
-// for Mutter to complete a compositing-mode transition before a screenshot).
-//
-// If the original function returns a Promise and postHook is provided, postHook
-// is chained via .then() so it fires after the async operation completes
-// (including on rejection).  This is necessary in GS 46+ where Gio._promisify
-// captures the internal _finish callback by reference at startup, making
-// _finish patching ineffective.
+// If preHook returns a Promise, the original runs once it resolves. If the
+// original returns a Promise, postHook runs once it settles: since GS 46,
+// Gio._promisify keeps its own reference to the _finish method, so the end
+// of an async call can't be hooked by patching _finish.
 export function patchFunction(object, fname, preHook, postHook) {
     const saved = object[fname];
-    if (saved === undefined) {
-        return () => {};
-    }
-    object[fname] = function(...args) {
-        const self = this;
+    object[fname] = function (...args) {
         const runSaved = () => {
-            const result = saved.apply(self, args);
-            if (postHook !== undefined) {
-                if (result !== null && result !== undefined && typeof result.then === 'function') {
-                    return result.then(
-                        r => { postHook(fname); return r; },
-                        e => { postHook(fname); throw e; }
-                    );
-                }
-                postHook(fname);
-            }
+            const result = saved.apply(this, args);
+            if (result instanceof Promise)
+                return result.finally(() => postHook(fname));
+            postHook(fname);
             return result;
         };
         const preResult = preHook(fname);
-        if (preResult !== null && preResult !== undefined && typeof preResult.then === 'function') {
-            return preResult.then(
-                () => runSaved(),
-                e => { if (postHook !== undefined) postHook(fname); throw e; }
-            );
-        }
+        if (preResult instanceof Promise)
+            return preResult.then(runSaved, e => {
+                postHook(fname);
+                throw e;
+            });
         return runSaved();
     };
-    return () => object[fname] = saved;
+    return () => {
+        object[fname] = saved;
+    };
 }

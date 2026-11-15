@@ -38,30 +38,23 @@ const PointerWatcher = parseInt(Config.PACKAGE_VERSION) < 51
     ? await import('resource:///org/gnome/shell/ui/pointerWatcher.js')
     : null;
 
-// Backlight-like GLSL dimming effect: out = b * c, where b = brightness.
-// Contrast ratios are preserved, like a hardware backlight; blacks stay
-// black and everything scales down linearly.
-//
-// monitorRects: [{x,y,w,h}] in UV [0,1] actor-local space.
-//   Empty (length 0) → dim the entire actor.
-//   Non-empty → only dim pixels inside those rects (for built-in/external targeting).
 export const MAX_SHADER_MONITORS = 4;
 
-// In GS 51, Shell.GLSLEffect was removed (replaced by Clutter.ShaderEffect).
-// Until the shader is ported, shader mode is unavailable there and the
-// overlay is used instead.  The class must only be defined when the base
-// exists: extending undefined would throw at module load.
+// In GS 51, Shell.GLSLEffect was removed. Shader mode falls back to the
+// overlay there until it is ported to Clutter.ShaderEffect.
 export const SHADER_SUPPORTED = Shell.GLSLEffect !== undefined;
 
+// Scales colours by the brightness, like a backlight. monitorRects are UV
+// rects of the actor to dim; an empty list dims the whole actor.
 export const GammaCurveEffect = !SHADER_SUPPORTED ? null : GObject.registerClass(
     class GammaCurveEffect extends Shell.GLSLEffect {
-        _init(brightness, monitorRects) {
-            super._init();
+        constructor(brightness, monitorRects) {
+            super();
             this._brightnessLoc = this.get_uniform_location('u_brightness');
             this._monitorCountLoc = this.get_uniform_location('u_monitor_count');
             this._monitorRectsLoc = this.get_uniform_location('u_monitor_rects');
             this._brightness = brightness;
-            this._monitorRects = monitorRects || [];
+            this._monitorRects = monitorRects;
         }
 
         vfunc_build_pipeline() {
@@ -122,11 +115,15 @@ function getSeat() {
     return backend.get_default_seat();
 }
 
+function isCancelled(error) {
+    return error instanceof GLib.Error &&
+        error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED);
+}
+
 export default class SoftBrightnessExtension extends Extension {
     constructor(...args) {
         super(...args);
 
-        // Set/destroyed by enable/disable
         this._settings = null;
         this._logger = null;
         this._monitorManager = null;
@@ -137,15 +134,13 @@ export default class SoftBrightnessExtension extends Extension {
         this._removeSettingsCallbacks = [];
     }
 
-    // Base functionality: set-up and tear down logger, settings and debug setting monitoring
     enable() {
         this._settings = this.getSettings();
         this._logger = new Logger.Logger('soft-brightness-plus', this.metadata, Config.PACKAGE_VERSION);
         this._logger.set_debug(this._settings.get_boolean('debug'));
         this._logger.log_debug('enable(), session mode = ' + Main.sessionMode.currentMode);
-        this._logger.logVersion();
 
-        this._monitorManager = new MonitorManager(this._logger, this._settings, this.path);
+        this._monitorManager = new MonitorManager(this._logger, this._settings);
         this._overlayManager = new OverlayManager(this._logger, this._settings, this._monitorManager);
         this._cursorManager = new CursorManager(this._logger, this._settings, this._overlayManager);
         this._indicatorManager = new IndicatorManager(this._logger, this._settings);
@@ -235,14 +230,12 @@ export default class SoftBrightnessExtension extends Extension {
     _adjustBrightness(delta) {
         const minBrightness = this._settings.get_double('min-brightness');
         const current = this._getBrightnessLevel();
-        // Round to nearest step to avoid floating-point drift
         const stepped = Math.round((current + delta) / 0.05) * 0.05;
         const clamped = Math.max(minBrightness, Math.min(1.0, stepped));
         this._logger.log_debug(`_adjustBrightness(${delta}): ${current} -> ${clamped}`);
         this._storeBrightnessLevel(clamped);
     }
 
-    // Settings monitoring
     _enableSettingsMonitoring() {
         this._logger.log_debug('_enableSettingsMonitoring()');
 
@@ -253,13 +246,11 @@ export default class SoftBrightnessExtension extends Extension {
             'changed::builtin-monitor': () => this._on_brightness_change(),
             'changed::use-backlight': () => this._on_brightness_change(),
             'changed::dimming-mode': () => {
-                // Tear down whichever method was active; show() then builds
-                // the newly selected one.
                 this._overlayManager.hide();
                 this._on_brightness_change();
             },
             'changed::debug': () => this._on_debug_change(),
-        }
+        };
         this._removeSettingsCallbacks = Object.entries(callbacks).map(
             ([name, fn]) => {
                 const conn = this._settings.connect(name, fn);
@@ -289,37 +280,29 @@ export default class SoftBrightnessExtension extends Extension {
             this._cursorManager.setActive(false);
         } else {
             this._overlayManager.show(curBrightness);
-            // The clone lives inside uiGroup, so both the screen shader and
-            // the stage-level overlay dim it; do NOT also modulate the
-            // sprite texture (double dimming).
             this._cursorManager.setActive(this._overlayManager.initialized());
         }
     }
 
     _getProxy() {
-        // Prefer Main.brightnessManager.globalScale if available (GNOME 49+)
-        const globalScale = Main.brightnessManager?.globalScale;
-        if (globalScale) {
-            // Return a proxy-compatible wrapper around globalScale
-            // Old proxy API: Brightness property with 0-100 scale
-            // New API: value property with 0.0-1.0 scale
+        // In GS 49, the brightness D-Bus proxy was replaced by
+        // Main.brightnessManager.globalScale (0..1 instead of 0..100).
+        if (Main.brightnessManager !== undefined) {
+            const globalScale = Main.brightnessManager.globalScale;
             return {
                 get Brightness() {
                     return globalScale.value * 100;
                 },
                 set Brightness(percent) {
                     globalScale.value = percent / 100.0;
-                }
+                },
             };
         }
-
-        // Fallback to legacy D-Bus proxy
         return this._indicatorManager.getProxy();
     }
 
-    // Utility functions to manage the stored brightness value.
-    // If using the backlight, then we use the indicator as the brightness value store, which is linked to gsd.
-    // If not using the backlight, the brightness is stored in the extension setting.
+    // With use-backlight, the backlight is the source of truth for the
+    // brightness; otherwise the current-brightness setting is.
     _storeBrightnessLevel(value) {
         const proxy = this._getProxy();
         if (this._settings.get_boolean('use-backlight') && !proxy) {
@@ -333,8 +316,7 @@ export default class SoftBrightnessExtension extends Extension {
             proxy.Brightness = convertedBrightness;
         }
 
-        // Always store current-brightness value so that when use-backlight is
-        // disabled, there is no jarring shift in the overlay brightness.
+        // Also stored with use-backlight, so turning it off doesn't jump.
         this._logger.log_debug('_storeBrightnessLevel(' + value + ') by setting');
         this._settings.set_double('current-brightness', value);
     }
@@ -358,12 +340,12 @@ export default class SoftBrightnessExtension extends Extension {
     }
 }
 
-// Monkey-patched screenshot methods
+// Hides the dimming while a screenshot is taken.
 export class ScreenshotManager {
     constructor(logger) {
         this._logger = logger;
-
-        // Set/destroyed by _enableScreenshotPatch/_disableScreenshotPatch
+        this._preCaptureHookFn = null;
+        this._postCaptureHookFn = null;
         this._screenshotRevertFns = [];
     }
 
@@ -378,178 +360,99 @@ export class ScreenshotManager {
     enable() {
         const preCapture = (fname) => {
             this._logger.log_debug('Screenshot ' + fname + '(): pre-capture');
-            if (this._preCaptureHookFn !== null) {
-                this._preCaptureHookFn(fname);
-            }
+            this._preCaptureHookFn();
         };
         const postCapture = (fname) => {
             this._logger.log_debug('Screenshot ' + fname + '(): post-capture');
-            if (this._postCaptureHookFn !== null) {
-                this._postCaptureHookFn(fname);
-            }
+            this._postCaptureHookFn();
         };
-        // Monkey-patch screenshot capture functions to remove the overlay during
-        // area, desktop, and interactive screenshots.  This is unnecessary for
-        // window screenshots, so skip the `screenshot_window` function.
-        //
-        // In GS 46+, Gio._promisify wraps these methods and captures _finish by
-        // reference at startup.  Patching _finish after that point has no effect,
-        // so the post-capture hook must be chained onto the returned Promise instead.
-        // patchFunction handles this automatically when a postHook is provided.
-        this._logger.log_debug('_enableScreenshotPatch()');
+        // Window screenshots don't include the overlay, so screenshot_window
+        // is left alone.
         const proto = Shell.Screenshot.prototype;
-        const targetFns = [
-            'screenshot',
-            'screenshot_area',
-            ...proto.screenshot_stage_to_content ? ['screenshot_stage_to_content'] : []
-        ];
+        const targetFns = ['screenshot', 'screenshot_area', 'screenshot_stage_to_content'];
         this._screenshotRevertFns = targetFns.map(fname =>
             Utils.patchFunction(proto, fname, preCapture, postCapture)
         );
     }
 
     disable() {
-        // Undo monkey-patching of screenshot functions
-        this._logger.log_debug('_disableScreenshotPatch()');
         this._screenshotRevertFns.forEach(fn => fn());
         this._screenshotRevertFns = [];
     }
 }
 
-// Custom QuickSlider to control overlay brightness independently from hardware brightness
+// Quick Settings slider for the overlay, shown when it is controlled
+// independently of the backlight (use-backlight off).
 const OverlayBrightnessItem = GObject.registerClass(
 class OverlayBrightnessItem extends QuickSlider {
-    _init(logger, settings) {
-        super._init({
-            iconName: 'display-brightness-symbolic',
-        });
+    constructor(logger, settings) {
+        super({iconName: 'display-brightness-symbolic'});
 
         this._logger = logger;
         this._settings = settings;
 
         this.slider.accessible_name = _('Overlay Brightness');
-
-        // Disable the menu button since we don't need per-monitor controls
         this.menuEnabled = false;
-
-        // Color icon to distinguish from hardware brightness slider
-        // Using accent color to make it visually distinct
+        // Accent colour tells it apart from the backlight slider.
         this._icon.style = 'color: -st-accent-color;';
 
-        // Connect slider value changes to our brightness setter
         this._sliderChangedId = this.slider.connect('notify::value',
             () => this._onSliderChanged());
-
-        // Watch for min-brightness setting changes
-        this._minBrightnessChangedId = this._settings.connect('changed::min-brightness',
-            () => {
-                const minBrightness = this._settings.get_double('min-brightness');
-                this._logger.log_debug(`OverlayBrightnessItem: min-brightness changed to ${minBrightness}`);
-                // If current brightness is below new minimum, adjust it
-                if (this.slider.value < minBrightness) {
-                    this._onSliderChanged();
-                }
-            });
-
-        // Watch for current-brightness setting changes (e.g., from hardware brightness watcher)
+        this._minBrightnessChangedId = this._settings.connect('changed::min-brightness', () => {
+            if (this.slider.value < this._settings.get_double('min-brightness'))
+                this._onSliderChanged();
+        });
         this._brightnessChangedId = this._settings.connect('changed::current-brightness',
-            () => {
-                this._logger.log_debug('OverlayBrightnessItem: current-brightness changed externally, syncing');
-                this._sync();
-            });
-
-        // Watch for use-backlight setting changes to show/hide slider
+            () => this._sync());
         this._useBacklightChangedId = this._settings.connect('changed::use-backlight',
-            () => {
-                this._updateVisibility();
-            });
+            () => this._updateVisibility());
 
-        // Set initial value from current brightness
         this._sync();
-
-        // Set initial visibility based on use-backlight setting
         this._updateVisibility();
-
-        // Check if current brightness is below minimum and fix it if needed
-        const minBrightness = this._settings.get_double('min-brightness');
-        if (this.slider.value < minBrightness) {
-            this._logger.log_debug(`OverlayBrightnessItem: initial brightness ${this.slider.value} below minimum ${minBrightness}, correcting`);
+        if (this.slider.value < this._settings.get_double('min-brightness'))
             this._onSliderChanged();
-        }
-
-        this._logger.log_debug('OverlayBrightnessItem: initialized');
     }
 
     _onSliderChanged() {
-        let value = this.slider.value;
         const minBrightness = this._settings.get_double('min-brightness');
-
-        // Enforce minimum brightness to prevent completely black screen
-        if (value < minBrightness) {
-            this._logger.log_debug(`OverlayBrightnessItem: slider value ${value} below minimum ${minBrightness}, clamping`);
-            value = minBrightness;
-            // Update slider to show the clamped value
-            this.slider.block_signal_handler(this._sliderChangedId);
-            this.slider.value = value;
-            this.slider.unblock_signal_handler(this._sliderChangedId);
-        }
-
+        const value = Math.max(this.slider.value, minBrightness);
+        if (value !== this.slider.value)
+            this._setSliderValue(value);
         this._logger.log_debug(`OverlayBrightnessItem: slider changed to ${value}`);
-        // Write directly to the setting - this will trigger overlay updates via changed::current-brightness
         this._settings.set_double('current-brightness', value);
     }
 
     _sync() {
-        // Block signal to avoid feedback loop when updating slider
+        this._setSliderValue(this._settings.get_double('current-brightness'));
+    }
+
+    _setSliderValue(value) {
         this.slider.block_signal_handler(this._sliderChangedId);
-        const brightness = this._settings.get_double('current-brightness');
-        this.slider.value = brightness;
+        this.slider.value = value;
         this.slider.unblock_signal_handler(this._sliderChangedId);
-        this._logger.log_debug(`OverlayBrightnessItem: synced to brightness ${brightness}`);
     }
 
     _updateVisibility() {
-        const useBacklight = this._settings.get_boolean('use-backlight');
-        // Show overlay slider only when use-backlight is OFF (overlay-only mode)
-        this.visible = !useBacklight;
-        this._logger.log_debug(`OverlayBrightnessItem: visibility set to ${this.visible} (use-backlight=${useBacklight})`);
+        this.visible = !this._settings.get_boolean('use-backlight');
     }
 
     destroy() {
-        if (this._sliderChangedId) {
-            this.slider.disconnect(this._sliderChangedId);
-            this._sliderChangedId = null;
-        }
-        if (this._minBrightnessChangedId) {
-            this._settings.disconnect(this._minBrightnessChangedId);
-            this._minBrightnessChangedId = null;
-        }
-        if (this._brightnessChangedId) {
-            this._settings.disconnect(this._brightnessChangedId);
-            this._brightnessChangedId = null;
-        }
-        if (this._useBacklightChangedId) {
-            this._settings.disconnect(this._useBacklightChangedId);
-            this._useBacklightChangedId = null;
-        }
-        this._logger.log_debug('OverlayBrightnessItem: destroyed');
+        this._settings.disconnect(this._minBrightnessChangedId);
+        this._settings.disconnect(this._brightnessChangedId);
+        this._settings.disconnect(this._useBacklightChangedId);
         super.destroy();
     }
 });
 
-// Monkey-patched brightness indicator methods
+// Adds the overlay slider next to the system brightness slider, and keeps
+// the overlay in sync with the backlight when use-backlight is on.
 class IndicatorManager {
     constructor(logger, settings) {
         this._logger = logger;
         this._settings = settings;
 
         this._enableTimeoutId = null;
-
-        // Set/destroyed by _enable/_disable
         this._indicator = null;
-        this._slider = null;
-
-        // Custom slider approach
         this._overlayBrightnessItem = null;
         this._hardwareBrightnessChangedId = null;
     }
@@ -559,157 +462,69 @@ class IndicatorManager {
     }
 
     enable() {
-        // Subsequent 100ms checks: Wait until the _brightness object has been
-        // set on quickSettings.
-        let attempt = 0;
+        // The brightness indicator is created asynchronously by quickSettings.
+        let attempts = 0;
         this._enableTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
-            if (Main.panel.statusArea.quickSettings?._brightness) {
-                this._logger.log_debug('Brightness slider ready, continue enable procedure');
+            if (Main.panel.statusArea.quickSettings._brightness) {
                 this._enableTimeoutId = null;
                 this._enable();
                 return GLib.SOURCE_REMOVE;
             }
-
-            if (attempt >= 5) {
-                this._logger.log_debug('Giving up on brightness slider');
+            if (++attempts > 5) {
+                this._logger.log('Brightness indicator not found, slider not added');
                 this._enableTimeoutId = null;
-                // TODO: Figure out how to disable the extension.
                 return GLib.SOURCE_REMOVE;
-            }
-
-            attempt += 1;
-            if (attempt >= 1) {
-                this._logger.log_debug('Brightness slider not ready, wait (attempt ' + attempt + ')');
             }
             return GLib.SOURCE_CONTINUE;
         });
     }
 
-    _enable() {
-        this._indicator = Main.panel.statusArea.quickSettings._brightness.quickSettingsItems[0];
-        this._slider = this._indicator.slider;
-
-        // Watch hardware brightness changes to sync overlay when in "control together" mode
-        if (this._slider) {
-            this._logger.log_debug('IndicatorManager: connecting to hardware brightness slider');
-            this._hardwareBrightnessChangedId = this._slider.connect('notify::value', () => {
-                const useBacklight = this._settings.get_boolean('use-backlight');
-                const hardwareValue = this._slider.value;
-                this._logger.log_debug(`IndicatorManager: hardware brightness changed to ${hardwareValue}, use-backlight=${useBacklight}`);
-
-                // Only sync when use-backlight is ON (control together mode)
-                if (useBacklight) {
-                    this._logger.log_debug(`IndicatorManager: syncing overlay to hardware brightness ${hardwareValue}`);
-                    this._settings.set_double('current-brightness', hardwareValue);
-                }
-            });
-            this._logger.log_debug(`IndicatorManager: hardware brightness watcher connected`);
-        } else {
-            this._logger.log_debug('IndicatorManager: WARNING - could not find hardware brightness slider to watch');
-        }
-
-        // Also add custom overlay brightness slider
-        this._addCustomSlider();
-    }
-
-    _addCustomSlider() {
-        this._logger.log_debug('IndicatorManager: adding custom overlay brightness slider');
-
-        // Create custom slider item
-        this._overlayBrightnessItem = new OverlayBrightnessItem(
-            this._logger,
-            this._settings
-        );
-
-        const quickSettings = Main.panel.statusArea.quickSettings;
-        const brightnessItem = Main.panel.statusArea.quickSettings._brightness?.quickSettingsItems?.[0];
-
-        // Use addItem so the QS layout manager handles column-span correctly.
-        // This appends at the end of the panel initially.
-        if (quickSettings.menu.addItem) {
-            quickSettings.menu.addItem(this._overlayBrightnessItem, 2);
-            this._logger.log_debug('IndicatorManager: custom slider added via addItem');
-        } else {
-            // Fallback for environments where addItem is not available
-            quickSettings.menu._grid?.add_child(this._overlayBrightnessItem);
-            this._logger.log_debug('IndicatorManager: custom slider added via _grid.add_child');
-        }
-
-        // Move it directly after the hardware brightness slider.
-        // Use get_parent() to find the actual grid the brightness item lives in,
-        // then set_child_at_index() to place our item right after it.
-        const grid = brightnessItem?.get_parent();
-        if (grid && brightnessItem) {
-            try {
-                const nChildren = grid.get_n_children();
-                let brightnessIndex = -1;
-                for (let i = 0; i < nChildren; i++) {
-                    if (grid.get_child_at_index(i) === brightnessItem) {
-                        brightnessIndex = i;
-                        break;
-                    }
-                }
-                if (brightnessIndex >= 0) {
-                    grid.set_child_at_index(this._overlayBrightnessItem, brightnessIndex + 1);
-                    this._logger.log_debug(`IndicatorManager: custom slider moved to index ${brightnessIndex + 1}`);
-                } else {
-                    this._logger.log_debug('IndicatorManager: could not find brightness item index, slider stays appended');
-                }
-            } catch (e) {
-                this._logger.log_debug(`IndicatorManager: could not reorder slider: ${e.message}`);
-            }
-        }
-
-        this._logger.log_debug('IndicatorManager: custom overlay brightness slider added');
-    }
-
     disable() {
-        // If _enableTimeoutId is non-null, _enable() has not run yet,
-        // and will not run.
         if (this._enableTimeoutId !== null) {
             GLib.source_remove(this._enableTimeoutId);
             this._enableTimeoutId = null;
         }
-
-        // Cleanup custom slider
-        if (this._overlayBrightnessItem) {
-            this._overlayBrightnessItem.destroy();
-            this._overlayBrightnessItem = null;
-        }
-
-        // Cleanup hardware brightness watcher
-        if (this._hardwareBrightnessChangedId) {
-            if (this._slider) {
-                this._slider.disconnect(this._hardwareBrightnessChangedId);
-            }
+        if (this._hardwareBrightnessChangedId !== null) {
+            this._indicator.slider.disconnect(this._hardwareBrightnessChangedId);
             this._hardwareBrightnessChangedId = null;
         }
-
+        this._overlayBrightnessItem?.destroy();
+        this._overlayBrightnessItem = null;
         this._indicator = null;
-        this._slider = null;
+    }
+
+    _enable() {
+        const quickSettings = Main.panel.statusArea.quickSettings;
+        this._indicator = quickSettings._brightness.quickSettingsItems[0];
+
+        this._hardwareBrightnessChangedId = this._indicator.slider.connect('notify::value', () => {
+            if (this._settings.get_boolean('use-backlight'))
+                this._settings.set_double('current-brightness', this._indicator.slider.value);
+        });
+
+        this._overlayBrightnessItem = new OverlayBrightnessItem(this._logger, this._settings);
+        quickSettings.menu.addItem(this._overlayBrightnessItem, 2);
+        this._indicator.get_parent().set_child_above_sibling(
+            this._overlayBrightnessItem, this._indicator);
     }
 }
 
-// Cursor handling
+// Replaces the system cursor with a clone inside the dimmed content, so
+// the cursor is dimmed along with the screen.
 export class CursorManager {
     constructor(logger, settings, overlayManager) {
         this._logger = logger;
         this._settings = settings;
         this._overlayManager = overlayManager;
 
-        // Set by setChangeHook
         this._changeHookFn = null;
-
-        // State trackers
         this._active = false;
         this._cloned = false;
 
-        // Set/destroyed by enable/disable
         this._enableTimeoutId = null;
         this._cloneMouseSetting = null;
         this._cloneMouseSettingChangedConnection = null;
 
-        // Set/destroyed by _enableCloningMouse/_disableCloningMouse
         this._cursorTracker = null;
         this._cursorSprite = null;
         this._cursorActor = null;
@@ -721,8 +536,6 @@ export class CursorManager {
         this._idleMonitor = null;
         this._cursorIdleWatchId = 0;
         this._cursorActiveWatchId = 0;
-
-        // Set/destroyed by _hideSystemCursor/_showSystemCursor
         this._cursorUnfocusInhibited = false;
         this._cursorHidden = false;
     }
@@ -732,10 +545,8 @@ export class CursorManager {
     }
 
     enable() {
-        // First 500ms: For some reason, starting the mouse cloning at this
-        // stage fails when gnome-shell is restarting on x11 and the mouse
-        // listener doesn't receive any events.  Adding a small delay before
-        // starting the whole mouse cloning business helps.
+        // On X11, cloning started during a shell restart receives no pointer
+        // events; a short delay avoids that.
         this._enableTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
             this._enableTimeoutId = null;
             this._enable();
@@ -776,8 +587,6 @@ export class CursorManager {
     }
 
     disable() {
-        // If _enableTimeoutId is non-null, _enable() has not run yet, and will
-        // not run.  Do not run _disable() in this case.
         if (this._enableTimeoutId !== null) {
             GLib.source_remove(this._enableTimeoutId);
             this._enableTimeoutId = null;
@@ -791,30 +600,21 @@ export class CursorManager {
         this.setActive(false);
     }
 
-
     _on_clone_mouse_change() {
         const cloneMouse = this._settings.get_boolean('clone-mouse');
-        if (cloneMouse === this._cloneMouseSetting) {
-            this._logger.log_debug('_on_clone_mouse_change(): no setting change, no change');
+        if (cloneMouse === this._cloneMouseSetting)
             return;
-        }
-        this._logger.log_debug(`_on_clone_mouse_change(): ${cloneMouse ? 'starting' : 'stopping'} mouse cloning`);
         this._cloneMouseSetting = cloneMouse;
         this._update();
     }
 
     _enableCloningMouse() {
-        this._logger.log_debug('_enableCloningMouse()');
-
         // In GS 48, CursorTracker.get_for_display was moved to global.backend.get_cursor_tracker.
         this._cursorTracker = global.backend.get_cursor_tracker !== undefined
           ? global.backend.get_cursor_tracker()
           : Meta.CursorTracker.get_for_display(global.display);
 
         if (this._cursorWatch == null) {
-            // Create the clone actors only when actually starting a watch;
-            // creating them unconditionally leaks stale cursor actors
-            // ("cursor trails") if this method runs twice.
             this._cursorSprite = new Clutter.Actor({ request_mode: Clutter.RequestMode.CONTENT_SIZE });
             this._cursorSprite.content = new MouseSpriteContent();
 
@@ -832,12 +632,7 @@ export class CursorManager {
                 'visibility-changed', this._onCursorVisibilityChanged.bind(this));
             this._startPointerWatch();
 
-            // In GS 49, Meta.IdleMonitor.get_core() was removed.
-            // global.backend.get_core_idle_monitor() exists on all supported
-            // versions (mutter 45+); the fallback is defensive only.
-            this._idleMonitor = global.backend.get_core_idle_monitor !== undefined
-                ? global.backend.get_core_idle_monitor()
-                : Meta.IdleMonitor.get_core();
+            this._idleMonitor = global.backend.get_core_idle_monitor();
             this._setupCursorIdleWatch();
         }
 
@@ -845,23 +640,16 @@ export class CursorManager {
     }
 
     _startPointerWatch() {
-        const interval = 1000 / 60;
-        this._logger.log_debug('_startPointerWatch(): watch interval = ' + interval + ' ms');
         this._cursorWatch = this._cursorWatcher.addWatch(
-            interval, this._updateMousePosition.bind(this));
+            1000 / 60, this._updateMousePosition.bind(this));
         this._updateMouseSprite();
         this._updateMousePosition();
     }
 
     _setupCursorIdleWatch() {
-        // Pause the cursor polling loop when idle so the display can sleep.
-        // The software cursor render loop prevents DPMS from powering off the
-        // display; removing the watch while idle eliminates that inhibition.
-        //
-        // Idle watches are recurring: they fire on every crossing of the idle
-        // threshold until removed, so register exactly one here and never
-        // re-add it (see gnome-shell's pointerWatcher.js).  Only the
-        // user-active watch is one-shot and needs re-adding on each firing.
+        // Stop the pointer watch while idle, otherwise its redraws keep the
+        // display from sleeping. The idle watch fires on every idle period
+        // until removed; the user-active watch fires once.
         const IDLE_TIMEOUT_MS = 30 * 1000;
         this._cursorIdleWatchId = this._idleMonitor.add_idle_watch(IDLE_TIMEOUT_MS, () => {
             if (this._cursorWatch != null) {
@@ -882,19 +670,17 @@ export class CursorManager {
     }
 
     _disableCloningMouse() {
-        if (this._cursorIdleWatchId && this._idleMonitor) {
+        if (this._cursorIdleWatchId) {
             this._idleMonitor.remove_watch(this._cursorIdleWatchId);
             this._cursorIdleWatchId = 0;
         }
-        if (this._cursorActiveWatchId && this._idleMonitor) {
+        if (this._cursorActiveWatchId) {
             this._idleMonitor.remove_watch(this._cursorActiveWatchId);
             this._cursorActiveWatchId = 0;
         }
         this._idleMonitor = null;
 
         if (this._cursorInOverlay) {
-            this._logger.log_debug('_disableCloningMouse(): removing clone actors');
-
             if (this._cursorWatch != null) {
                 this._cursorWatch.remove();
                 this._cursorWatch = null;
@@ -914,13 +700,7 @@ export class CursorManager {
 
         this._cursorTracker = null;
         this._cursorSprite = null;
-        if (this._cursorActor !== null) {
-            try {
-                this._cursorActor.destroy();
-            } catch (_e) {
-                // Actor may have already been disposed by C code (e.g. stage teardown)
-            }
-        }
+        this._cursorActor?.destroy();
         this._cursorActor = null;
         this._cursorWatcher = null;
     }
@@ -928,22 +708,15 @@ export class CursorManager {
     _updateMousePosition() {
         const [x, y] = global.get_pointer();
         this._cursorActor.set_position(x, y);
-        // Keep the clone above menus/dialogs that raised themselves (cheap
-        // no-op when nothing changed).
         this._overlayManager.raiseToTop();
     }
 
     _onCursorVisibilityChanged() {
         this._updateMouseSprite();
 
-        // Mutter re-shows the system cursor on its own during grabs, window
-        // resizes and VT switches, dropping our inhibition.  If we are
-        // supposed to be hiding it, re-assert the inhibition, otherwise the
-        // real cursor is drawn on top of the clone (double cursor).
-        if (this._cursorHidden &&
-            typeof this._cursorTracker.get_pointer_visible === 'function' &&
-            this._cursorTracker.get_pointer_visible()) {
-            this._logger.log_debug('_onCursorVisibilityChanged(): system cursor re-appeared, re-hiding');
+        // Mutter shows the system cursor again after grabs, resizes and VT
+        // switches; hide it again or it is drawn over the clone.
+        if (this._cursorHidden && this._cursorTracker.get_pointer_visible()) {
             this._cursorHidden = false;
             this._hideSystemCursor();
         }
@@ -958,10 +731,7 @@ export class CursorManager {
             this._cursorSprite.hide();
         }
 
-        // MouseSpriteContent normalizes the texture to the theme's cursor
-        // size (texture px ÷ guessed texture scale), so sprites at 1x and
-        // 2x render the same size.  The hotspot arrives in texture pixels
-        // and needs the same normalization.
+        // The hotspot is in texture pixels; scale it like the sprite.
         const scale = this._cursorSprite.content.spriteScale;
         const [xHot, yHot] = this._cursorTracker.get_hot();
         this._cursorSprite.set({
@@ -980,11 +750,10 @@ export class CursorManager {
 
         if (this._cursorHidden) {
             this._cursorHidden = false;
-            // GS 49+: uninhibit_cursor_visibility. GS 46–48: set_pointer_visible.
-            // GS 45 briefly had uninhibit_cursor_visibility, then it was removed until GS 49.
-            if (typeof this._cursorTracker.uninhibit_cursor_visibility === 'function')
+            // In GS 46, inhibit_cursor_visibility() was removed; it returned in GS 49.
+            if (this._cursorTracker.uninhibit_cursor_visibility !== undefined)
                 this._cursorTracker.uninhibit_cursor_visibility();
-            else if (typeof this._cursorTracker.set_pointer_visible === 'function')
+            else
                 this._cursorTracker.set_pointer_visible(true);
         }
     }
@@ -999,36 +768,23 @@ export class CursorManager {
 
         if (!this._cursorHidden) {
             this._cursorHidden = true;
-            // GS 49+: inhibit_cursor_visibility. GS 46–48: set_pointer_visible.
-            // GS 45 briefly had inhibit_cursor_visibility, then it was removed until GS 49.
-            if (typeof this._cursorTracker.inhibit_cursor_visibility === 'function')
+            // In GS 46, inhibit_cursor_visibility() was removed; it returned in GS 49.
+            if (this._cursorTracker.inhibit_cursor_visibility !== undefined)
                 this._cursorTracker.inhibit_cursor_visibility();
-            else if (typeof this._cursorTracker.set_pointer_visible === 'function')
+            else
                 this._cursorTracker.set_pointer_visible(false);
         }
     }
 }
 
-// Dimming lifecycle (overlay or shader, per the dimming-mode setting) and
-// cursor actor hosting.
+// Dims the screen in one of two modes (the dimming-mode setting):
 //
-// Overlay mode: one black St.Widget per dimmed monitor, opacity
-// (1 - brightness), in a group kept on top of global.stage. Works on all
-// hardware. Unredirection is disabled while dimming, otherwise a
-// fullscreen window bypasses the compositor and the overlay is not drawn.
+// Overlay: a translucent black actor per dimmed monitor, kept on top of
+// the stage.
 //
-// Shader mode:
-// Shell.GLSLEffect (ClutterOffscreenEffect) on global.stage itself fails —
-// the stage is the root framebuffer and cannot be redirected to an FBO.
-//
-// Applying it to global.window_group (MetaWindowGroup) also fails — Mutter's
-// MetaWindowGroup has a custom paint() that renders directly to the compositor
-// framebuffer, bypassing Clutter's FBO mechanism, leaving the FBO blank (grey).
-//
-// Solution: skip global.window_group and instead apply the shader to each
-// MetaWindowActor from global.get_window_actors(). MetaWindowActors paint via
-// the standard Clutter path (texture upload + draw), so FBO redirection works.
-// Other stage children (background, UI groups) are still covered per-child.
+// Shader: a GammaCurveEffect on each stage child and each window actor.
+// Neither the stage nor global.window_group can be redirected to an
+// offscreen buffer, so the effect can't simply go on one of those.
 export class OverlayManager {
     constructor(logger, settings, monitorManager) {
         this._logger = logger;
@@ -1040,14 +796,11 @@ export class OverlayManager {
         this._actorRemovedConnection = null;
         this._windowCreatedId = null;
         this._uiGroupChildAddedConnection = null;
-        // [{actor, effect, destroyId}] — actors currently carrying our shader
-        this._shaderTargets = [];
-        // null = not dimming; number = current brightness level
-        this._currentBrightness = null;
-        // Cache of the last-applied show() parameters, for redundancy skips
+
+        this._shaderTargets = []; // [{actor, effect, destroyId}]
+        this._currentBrightness = null; // null when the shader isn't shown
         this._lastShowSig = null;
 
-        // Overlay mode: stage-level group holding one black actor per monitor
         this._overlayGroup = null;
         this._overlays = [];
         this._overlaySig = null;
@@ -1063,11 +816,8 @@ export class OverlayManager {
         this._actorGroup = new St.Widget({ name: 'soft-brightness-plus-overlays' });
         this.resetSize();
         Shell.util_set_hidden_from_pick(this._actorGroup, true);
-        // Host the cursor-clone group inside uiGroup — like the magnifier
-        // does — so the clone is part of the shader-dimmed content: it
-        // inherits the dimming and its movement is damage-tracked inside
-        // the same redirected framebuffer (a stage-level group above the
-        // FBO leaves stale cursor trails behind).
+        // Inside uiGroup, like the magnifier's cursor, so the clone is dimmed
+        // together with uiGroup. A separate stage child would leave trails.
         Main.uiGroup.add_child(this._actorGroup);
 
         // In GS 45, use of "actor" was renamed to "child".
@@ -1079,7 +829,6 @@ export class OverlayManager {
             clutterContainer ? 'actor-removed' : 'child-removed',
             this._onStageChildRemoved.bind(this));
 
-        // Apply shader to new windows as they are created.
         this._windowCreatedId = global.display.connect('window-created', (_display, win) => {
             if (this._currentBrightness === null) return;
             const actor = win.get_compositor_private();
@@ -1087,20 +836,16 @@ export class OverlayManager {
                 this._applyShaderToActor(actor);
         });
 
-        // The pointer watch re-raises the clone group on motion, but a
-        // popup opened via keyboard with the pointer stationary would
-        // cover the clone until the mouse next moves — also re-raise
-        // when something is added to uiGroup.
+        // Menus opened from the keyboard would cover the clone until the
+        // pointer moves.
         this._uiGroupChildAddedConnection = Main.uiGroup.connect(
             clutterContainer ? 'actor-added' : 'child-added',
             () => this.raiseToTop());
     }
 
     disable() {
-        if (this._windowCreatedId) {
-            global.display.disconnect(this._windowCreatedId);
-            this._windowCreatedId = null;
-        }
+        global.display.disconnect(this._windowCreatedId);
+        this._windowCreatedId = null;
         global.stage.disconnect(this._actorAddedConnection);
         global.stage.disconnect(this._actorRemovedConnection);
         Main.uiGroup.disconnect(this._uiGroupChildAddedConnection);
@@ -1110,7 +855,6 @@ export class OverlayManager {
 
         this.hide();
 
-        Main.uiGroup.remove_child(this._actorGroup);
         this._actorGroup.destroy();
         this._actorGroup = null;
     }
@@ -1128,36 +872,25 @@ export class OverlayManager {
         this.raiseToTop();
     }
 
-    // Menus and dialogs raise themselves above their uiGroup siblings when
-    // opening, which puts them above the cursor clone; no signal fires on
-    // reorder, so callers re-assert topmost position (no-op when already top).
+    // Menus and dialogs raise themselves above the cursor clone when they
+    // open, and no signal reports the reorder, so this is called often.
     raiseToTop() {
-        if (this._actorGroup !== null &&
-            this._actorGroup.get_parent() === Main.uiGroup &&
-            Main.uiGroup.get_last_child() !== this._actorGroup) {
+        if (Main.uiGroup.get_last_child() !== this._actorGroup)
             Main.uiGroup.set_child_above_sibling(this._actorGroup, null);
-        }
     }
 
     removeActor(actor) {
-        if (this._actorGroup)
-            this._actorGroup.remove_child(actor);
+        this._actorGroup.remove_child(actor);
     }
 
     _onStageChildAdded(_stage, child) {
-        // Overlay mode: keep the overlay group above anything newly added
-        // to the stage.
         if (this._overlayGroup !== null && child !== this._overlayGroup &&
-            global.stage.get_last_child() !== this._overlayGroup) {
+            global.stage.get_last_child() !== this._overlayGroup)
             global.stage.set_child_above_sibling(this._overlayGroup, null);
-        }
-        // Skip MetaWindowGroup — it cannot be FBO-redirected. Window content is
-        // covered by applying the shader to MetaWindowActors via window-created.
-        // (_actorGroup now lives in uiGroup, so no stage-level raise is needed.)
-        if (child !== this._actorGroup && child !== global.window_group &&
-            child !== this._overlayGroup && this._currentBrightness !== null) {
+
+        if (child !== global.window_group && child !== this._overlayGroup &&
+            this._currentBrightness !== null)
             this._applyShaderToActor(child);
-        }
     }
 
     _onStageChildRemoved(_stage, child) {
@@ -1166,24 +899,26 @@ export class OverlayManager {
 
     _removeActorFromTargets(actor) {
         const idx = this._shaderTargets.findIndex(t => t.actor === actor);
-        if (idx !== -1) {
-            const [removed] = this._shaderTargets.splice(idx, 1);
-            if (removed.destroyId) {
-                try { actor.disconnect(removed.destroyId); } catch (_e) {}
-            }
-            try { removed.actor.remove_effect(removed.effect); } catch (_e) {}
-        }
+        if (idx !== -1)
+            this._removeShaderTarget(this._shaderTargets.splice(idx, 1)[0]);
+    }
+
+    _addShaderTarget(actor, brightness, monitorRects) {
+        const effect = new GammaCurveEffect(brightness, monitorRects);
+        actor.add_effect_with_name('soft-brightness-plus-shader', effect);
+        const destroyId = actor.connect('destroy', () => this._removeActorFromTargets(actor));
+        return {actor, effect, destroyId};
+    }
+
+    _removeShaderTarget({actor, effect, destroyId}) {
+        actor.disconnect(destroyId);
+        actor.remove_effect(effect);
     }
 
     _applyShaderToActor(actor) {
         const monitorRects = this._getShaderMonitorRects();
-        if (monitorRects === null)
-            return;
-        const effect = new GammaCurveEffect(this._currentBrightness, monitorRects);
-        actor.add_effect_with_name('soft-brightness-plus-shader', effect);
-        const destroyId = actor.connect('destroy', () => this._removeActorFromTargets(actor));
-        this._shaderTargets.push({ actor, effect, destroyId });
-        this._logger.log_debug('_applyShaderToActor: ' + (actor.name || String(actor)));
+        if (monitorRects !== null)
+            this._shaderTargets.push(this._addShaderTarget(actor, this._currentBrightness, monitorRects));
     }
 
     show(brightness) {
@@ -1202,12 +937,10 @@ export class OverlayManager {
     }
 
     hideForScreenshot() {
-        for (const { effect } of this._shaderTargets)
+        for (const {effect} of this._shaderTargets)
             effect.enabled = false;
-        // Overlay: opacity 0 rather than removing/hiding the actors, which
-        // keeps the stage in compositing mode so GS 46+ Wayland
-        // screenshot_stage_to_content() still captures window content.
-        // show() (from the post-capture hook) restores the opacity.
+        // Zero opacity rather than hiding keeps the stage composited, which
+        // screenshot_stage_to_content() needs on Wayland.
         for (const overlay of this._overlays)
             overlay.opacity = 0;
     }
@@ -1215,7 +948,6 @@ export class OverlayManager {
     _showOverlay(brightness) {
         const monitors = this._monitorManager.getMonitors();
         if (!monitors || monitors.length === 0) {
-            // Monitor selection matches nothing (or not known yet): dim nothing.
             this._hideOverlay();
             return;
         }
@@ -1228,7 +960,6 @@ export class OverlayManager {
         if (global.stage.get_last_child() !== this._overlayGroup)
             global.stage.set_child_above_sibling(this._overlayGroup, null);
 
-        // Rebuild the per-monitor actors only when the geometry changed.
         const sig = JSON.stringify(monitors.map(m => [m.x, m.y, m.width, m.height]));
         if (sig !== this._overlaySig) {
             this._destroyOverlayActors();
@@ -1249,27 +980,21 @@ export class OverlayManager {
         for (const overlay of this._overlays)
             overlay.opacity = opacity;
 
+        // A fullscreen window that is unredirected bypasses the compositor
+        // and would not be dimmed.
         this._preventUnredirect();
-        this._logger.log_debug('show(' + brightness + '): overlay opacity ' + opacity);
     }
 
     _destroyOverlayActors() {
-        for (const overlay of this._overlays) {
-            this._overlayGroup?.remove_child(overlay);
-            overlay.destroy();
-        }
+        this._overlays.forEach(overlay => overlay.destroy());
         this._overlays = [];
         this._overlaySig = null;
     }
 
     _hideOverlay() {
         this._destroyOverlayActors();
-        if (this._overlayGroup !== null) {
-            if (this._overlayGroup.get_parent() === global.stage)
-                global.stage.remove_child(this._overlayGroup);
-            this._overlayGroup.destroy();
-            this._overlayGroup = null;
-        }
+        this._overlayGroup?.destroy();
+        this._overlayGroup = null;
         this._allowUnredirect();
     }
 
@@ -1277,7 +1002,7 @@ export class OverlayManager {
         if (this._unredirectPrevented)
             return;
         // In GS 48, *_unredirect_for_display functions were moved to global compositor.
-        if (global.compositor?.disable_unredirect !== undefined)
+        if (global.compositor.disable_unredirect !== undefined)
             global.compositor.disable_unredirect();
         else
             Meta.disable_unredirect_for_display(global.display);
@@ -1288,7 +1013,7 @@ export class OverlayManager {
         if (!this._unredirectPrevented)
             return;
         // In GS 48, *_unredirect_for_display functions were moved to global compositor.
-        if (global.compositor?.enable_unredirect !== undefined)
+        if (global.compositor.enable_unredirect !== undefined)
             global.compositor.enable_unredirect();
         else
             Meta.enable_unredirect_for_display(global.display);
@@ -1300,28 +1025,18 @@ export class OverlayManager {
 
         const monitorRects = this._getShaderMonitorRects();
         if (monitorRects === null) {
-            // Monitor selection matches nothing: dim nothing.
             this._hideShader();
             return;
         }
 
-        // Build target list: stage children minus MetaWindowGroup (it cannot
-        // be FBO-redirected), plus all MetaWindowActors (individual windows
-        // are FBO-redirectable).
-        // _actorGroup (the cursor-clone host) is not a stage child: it lives
-        // inside uiGroup, so the uiGroup effect dims the clone and tracks its
-        // damage.  Giving the clone its own effect instead would FBO-redirect
-        // an actor that moves every frame, leaving stale trails behind.
-        const stageTargets = global.stage.get_children().filter(c =>
-            c !== this._actorGroup && c !== global.window_group &&
-            c !== this._overlayGroup
-        );
-        const windowActors = global.get_window_actors ? global.get_window_actors() : [];
-        const targets = [...stageTargets, ...windowActors];
+        const targets = [
+            ...global.stage.get_children().filter(c =>
+                c !== global.window_group && c !== this._overlayGroup),
+            ...global.get_window_actors(),
+        ];
 
-        // Settings-change storms (e.g. prefs rewriting a key) re-invoke show()
-        // with identical parameters many times per second; skip when nothing
-        // would change.
+        // Dragging a prefs slider calls show() many times a second with the
+        // same values.
         const sig = brightness + '/' + JSON.stringify(monitorRects);
         if (sig === this._lastShowSig &&
             this._shaderTargets.length === targets.length &&
@@ -1329,57 +1044,35 @@ export class OverlayManager {
             return;
         }
         this._lastShowSig = sig;
-        this._logger.log_debug('show(' + brightness + ')');
 
-        const existingMap = new Map(this._shaderTargets.map(t => [t.actor, t.effect]));
-        const existingDestroyMap = new Map(this._shaderTargets.map(t => [t.actor, t.destroyId]));
-
-        // Remove effects from actors no longer in target list
-        for (const { actor, effect, destroyId } of this._shaderTargets) {
-            if (!targets.includes(actor)) {
-                if (destroyId) {
-                    try { actor.disconnect(destroyId); } catch (_e) {}
-                }
-                try { actor.remove_effect(effect); } catch (_e) {}
-            }
+        const existing = new Map(this._shaderTargets.map(t => [t.actor, t]));
+        for (const target of this._shaderTargets) {
+            if (!targets.includes(target.actor))
+                this._removeShaderTarget(target);
         }
-
-        // Apply or update shader on each current target
         this._shaderTargets = targets.map(actor => {
-            if (existingMap.has(actor)) {
-                const effect = existingMap.get(actor);
-                effect.update(brightness, monitorRects);
-                effect.enabled = true;
-                return { actor, effect, destroyId: existingDestroyMap.get(actor) };
-            }
-            const effect = new GammaCurveEffect(brightness, monitorRects);
-            actor.add_effect_with_name('soft-brightness-plus-shader', effect);
-            const destroyId = actor.connect('destroy', () => this._removeActorFromTargets(actor));
-            return { actor, effect, destroyId };
+            const target = existing.get(actor);
+            if (!target)
+                return this._addShaderTarget(actor, brightness, monitorRects);
+            target.effect.update(brightness, monitorRects);
+            target.effect.enabled = true;
+            return target;
         });
     }
 
     _hideShader() {
         this._currentBrightness = null;
         this._lastShowSig = null;
-        for (const { actor, effect, destroyId } of this._shaderTargets) {
-            if (destroyId) {
-                try { actor.disconnect(destroyId); } catch (_e) {}
-            }
-            try { actor.remove_effect(effect); } catch (_e) {}
-        }
+        this._shaderTargets.forEach(target => this._removeShaderTarget(target));
         this._shaderTargets = [];
     }
 
-    // Returns UV-space rects [{x,y,w,h}] relative to stage size for monitor targeting.
-    // Empty array = dim the entire actor (monitors='all').
+    // Returns the dimmed monitors as UV rects of the stage: [] means dim
+    // everything, null means dim nothing.
     _getShaderMonitorRects() {
         const enabledMonitors = this._settings.get_string('monitors');
         if (enabledMonitors === 'all') return [];
 
-        // The selection matches no monitor (e.g. monitors='external' while
-        // undocked, or the monitor list is not known yet): return null =
-        // dim nothing.  [] is reserved for 'all' = dim everything.
         const monitors = this._monitorManager.getMonitors();
         if (!monitors || monitors.length === 0) return null;
 
@@ -1396,14 +1089,14 @@ export class OverlayManager {
     }
 }
 
-// Monitor change handling
+// Tracks which monitors are selected for dimming.
 export class MonitorManager {
-    constructor(logger, settings, extPath) {
+    constructor(logger, settings) {
         this._logger = logger;
         this._settings = settings;
-        this._extPath = extPath;
 
-        this._disabled = false;
+        this._cancellable = null;
+        this._retryTimeoutId = null;
         this._monitorsChangedConnection = null;
         this._displayConfigProxy = null;
         this._backendManager = null;
@@ -1412,34 +1105,31 @@ export class MonitorManager {
     }
 
     enable() {
-        this._disabled = false;
-        this._logger.log_debug('_enableMonitor2ing()');
+        this._cancellable = new Gio.Cancellable();
         this._backendManager = global.backend.get_monitor_manager();
-        Utils.newDisplayConfig(this._extPath, (proxy, error) => {
-            if (this._disabled)
-                return;
+        Utils.newDisplayConfig((proxy, error) => {
             if (error) {
-                this._logger.log('newDisplayConfig() callback: Cannot get Display Config: ' + error);
+                if (!isCancelled(error))
+                    this._logger.log('Cannot get DisplayConfig: ' + error);
                 return;
             }
-            this._logger.log_debug('newDisplayConfig() callback');
             this._displayConfigProxy = proxy;
             this._on_monitors_change();
-        });
+        }, this._cancellable);
 
         this._monitorsChangedConnection = Main.layoutManager.connect('monitors-changed', this._on_monitors_change.bind(this));
     }
 
     disable() {
-        this._disabled = true;
-        this._logger.log_debug('_disableMonitor2ing()');
-
+        this._cancellable.cancel();
+        this._cancellable = null;
+        if (this._retryTimeoutId !== null) {
+            GLib.source_remove(this._retryTimeoutId);
+            this._retryTimeoutId = null;
+        }
         Main.layoutManager.disconnect(this._monitorsChangedConnection);
-
-        this._logger = null;
-        this._settings = null;
-
         this._monitorsChangedConnection = null;
+
         this._displayConfigProxy = null;
         this._backendManager = null;
         this._monitorNames = null;
@@ -1450,83 +1140,57 @@ export class MonitorManager {
         this._changeHookFn = fn;
     }
 
-    setPostCallback(callback) {
-        this._postCallback = callback;
-    }
-
+    // Returns null until the monitor names are known.
     getMonitors() {
-        if (this._monitorNames == null) {
-            this._logger.log_debug('getMonitors(): _monitorNames not ready yet, returning null');
+        if (this._monitorNames === null)
             return null;
-        }
 
         const enabledMonitors = this._settings.get_string('monitors');
-        this._logger.log_debug('getMonitors(): enabledMonitors="' + enabledMonitors + '"');
-        if (enabledMonitors == 'all') {
+        if (enabledMonitors === 'all')
             return Main.layoutManager.monitors;
-        } else if (enabledMonitors == 'built-in' || enabledMonitors == 'external') {
-            const builtinMonitorName = this._settings.get_string('builtin-monitor');
-            this._logger.log_debug('getMonitors(): builtinMonitorName="' + builtinMonitorName + '"');
-            const monitors = [];
-            for (let i = 0; i < Main.layoutManager.monitors.length; i++) {
-                if ((enabledMonitors == 'built-in' && this._monitorNames[i] == builtinMonitorName) ||
-                    (enabledMonitors == 'external' && this._monitorNames[i] != builtinMonitorName)) {
-                    monitors.push(Main.layoutManager.monitors[i]);
-                }
-            }
-            return monitors;
-        } else {
-            this._logger.log('getMonitors(): unhandled "monitors" setting = ' + enabledMonitors);
-            return null;
-        }
+
+        const builtinMonitorName = this._settings.get_string('builtin-monitor');
+        const wantBuiltin = enabledMonitors === 'built-in';
+        return Main.layoutManager.monitors.filter((_monitor, i) =>
+            (this._monitorNames[i] === builtinMonitorName) === wantBuiltin);
     }
 
     _on_monitors_change() {
-        if (this._displayConfigProxy == null) {
-            this._logger.log_debug('_on_monitors_change(): skipping run as the proxy hasn\'t been set up yet.');
+        if (this._displayConfigProxy === null)
             return;
-        }
-        this._logger.log_debug('_on_monitors_change()');
         Utils.getMonitorConfig(this._displayConfigProxy, (result, error) => {
-            if (this._disabled)
-                return;
             if (error) {
-                this._logger.log('_on_monitors_change(): cannot get Monitor Config: ' + error);
-                // Retry after a short delay — can happen in headless/virtual environments
-                // where the virtual monitor hasn't registered with DisplayConfig yet.
-                if (!this._disabled) {
-                    GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2000, () => {
-                        if (!this._disabled)
-                            this._on_monitors_change();
-                        return GLib.SOURCE_REMOVE;
-                    });
-                }
+                if (isCancelled(error))
+                    return;
+                // Happens at startup in headless sessions, before the virtual
+                // monitor is registered.
+                this._logger.log('Cannot get monitor config, retrying: ' + error);
+                if (this._retryTimeoutId !== null)
+                    GLib.source_remove(this._retryTimeoutId);
+                this._retryTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2000, () => {
+                    this._retryTimeoutId = null;
+                    this._on_monitors_change();
+                    return GLib.SOURCE_REMOVE;
+                });
                 return;
             }
             const monitorNames = [];
-            for (let i = 0; i < result.length; i++) {
-                const [monitorName, connectorName] = result[i];
+            for (const [monitorName, connectorName] of result) {
                 const monitorIndex = this._backendManager.get_monitor_for_connector(connectorName);
-                this._logger.log_debug('_on_monitors_change(): monitor="' + monitorName + '", connector="' + connectorName + '", index=' + monitorIndex);
-                if (monitorIndex >= 0) {
+                this._logger.log_debug(`monitor "${monitorName}" on ${connectorName}, index ${monitorIndex}`);
+                if (monitorIndex >= 0)
                     monitorNames[monitorIndex] = monitorName;
-                }
             }
             this._monitorNames = monitorNames;
 
-            // Auto-detect builtin monitor if not set
-            const builtinMonitorName = this._settings.get_string('builtin-monitor');
-            if ((builtinMonitorName == '' || builtinMonitorName == null) && monitorNames.length > 0) {
-                const detectedBuiltin = monitorNames[Main.layoutManager.primaryIndex];
-                this._logger.log_debug('_on_monitors_change(): auto-detecting builtin monitor: ' + detectedBuiltin);
-                this._settings.set_string('builtin-monitor', detectedBuiltin);
-                // The settings callback will trigger _on_brightness_change, so return early
+            if (this._settings.get_string('builtin-monitor') === '' && monitorNames.length > 0) {
+                // The settings callback runs the change hook.
+                this._settings.set_string('builtin-monitor', monitorNames[Main.layoutManager.primaryIndex]);
                 return;
             }
 
-            if (this._changeHookFn !== null) {
+            if (this._changeHookFn !== null)
                 this._changeHookFn();
-            }
-        });
+        }, this._cancellable);
     }
 }
