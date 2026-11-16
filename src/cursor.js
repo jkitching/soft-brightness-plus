@@ -95,3 +95,228 @@ export class CursorTrackerPointerWatcher {
         };
     }
 }
+
+// Cursor handling
+export class CursorManager {
+    constructor(logger, settings, overlayManager) {
+        this._logger = logger;
+        this._settings = settings;
+        this._overlayManager = overlayManager;
+
+        // Set by setChangeHook
+        this._changeHookFn = null;
+
+        // State trackers
+        this._active = false;
+        this._cloned = false;
+
+        // Set/destroyed by enable/disable
+        this._enableTimeoutId = null;
+        this._cloneMouseSetting = null;
+        this._cloneMouseSettingChangedConnection = null;
+
+        // Set/destroyed by _enableCloningMouse/_disableCloningMouse
+        this._cursorTracker = null;
+        this._cursorSprite = null;
+        this._cursorActor = null;
+        this._cursorWatcher = null;
+        this._cursorWatch = null;
+        this._cursorChangedConnection = null;
+        this._cursorVisibilityChangedConnection = null;
+
+        // Set/destroyed by _hideSystemCursor/_showSystemCursor
+        this._cursorUnfocusInhibited = false;
+        this._cursorHidden = false;
+    }
+
+    setChangeHook(fn) {
+        this._changeHookFn = fn;
+    }
+
+    enable() {
+        // First 500ms: For some reason, starting the mouse cloning at this
+        // stage fails when gnome-shell is restarting on x11 and the mouse
+        // listener doesn't receive any events.  Adding a small delay before
+        // starting the whole mouse cloning business helps.
+        this._enableTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
+            // Wait 500ms before starting to check for the _brightness object.
+            this._enableTimeoutId = null;
+            this._enable();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _enable() {
+        this._cloneMouseSetting = this._settings.get_boolean('clone-mouse');
+        this.setActive(true);
+        this._cloneMouseSettingChangedConnection = this._settings.connect(
+            'changed::clone-mouse', this._on_clone_mouse_change.bind(this));
+    }
+
+    setActive(active) {
+        this._active = active;
+        this._update();
+    }
+
+    _update() {
+        const newCloned = !!(this._cloneMouseSetting && this._active);
+        if (newCloned === this._cloned) {
+            return;
+        }
+
+        if (newCloned) {
+            this._logger.log_debug('CursorManager: enable mouse cloning');
+            this._enableCloningMouse();
+        } else {
+            this._logger.log_debug('CursorManager: disable mouse cloning');
+            this._disableCloningMouse();
+        }
+        this._cloned = newCloned;
+
+        if (this._changeHookFn !== null) {
+            this._changeHookFn();
+        }
+    }
+
+    disable() {
+        // If _enableTimeoutId is non-null, _enable() has not run yet, and will
+        // not run.  Do not run _disable() in this case.
+        GLib.source_remove(this._enableTimeoutId);
+        if (this._enableTimeoutId !== null) {
+            return;
+        }
+        this._enableTimeoutId = null;
+        this._changeHookFn = null;
+
+        this._settings.disconnect(this._cloneMouseSettingChangedConnection);
+        this._cloneMouseSettingChangedConnection = null;
+
+        this.setActive(false);
+    }
+
+
+    _on_clone_mouse_change() {
+        const cloneMouse = this._settings.get_boolean('clone-mouse');
+        if (cloneMouse === this._cloneMouseSetting) {
+            this._logger.log_debug('_on_clone_mouse_change(): no setting change, no change');
+            return;
+        }
+        if (cloneMouse) {
+            // Starting to clone mouse
+            this._logger.log_debug('_on_clone_mouse_change(): starting mouse cloning');
+            this._cloneMouseSetting = true;
+            this._update();
+        } else {
+            this._logger.log_debug('_on_clone_mouse_change(): stopping mouse cloning');
+            this._cloneMouseSetting = false;
+            this._update();
+        }
+    }
+
+    _enableCloningMouse() {
+        this._logger.log_debug('_enableCloningMouse()');
+
+        // In GS 48, CursorTracker.get_for_display was moved to global.backend.get_cursor_tracker.
+        this._cursorTracker = global.backend.get_cursor_tracker !== undefined
+          ? global.backend.get_cursor_tracker()
+          : Meta.CursorTracker.get_for_display(global.display);
+
+        this._cursorSprite = new Clutter.Actor({ request_mode: Clutter.RequestMode.CONTENT_SIZE });
+        this._cursorSprite.content = new MouseSpriteContent();
+
+        this._cursorActor = new Clutter.Actor();
+        this._cursorActor.add_child(this._cursorSprite);
+        this._cursorWatcher = new CursorTrackerPointerWatcher(this._cursorTracker);
+
+        if (this._cursorWatch == null) {
+            this._overlayManager.addActor(this._cursorActor);
+            this._cursorChangedConnection = this._cursorTracker.connect(
+                'cursor-changed', this._updateMouseSprite.bind(this));
+            this._cursorVisibilityChangedConnection = this._cursorTracker.connect(
+                'visibility-changed', this._updateMouseSprite.bind(this));
+            this._cursorWatch = this._cursorWatcher.addWatch(this._updateMousePosition.bind(this));
+
+            this._updateMouseSprite();
+            this._updateMousePosition();
+        }
+
+        this._hideSystemCursor();
+    }
+
+    _disableCloningMouse() {
+        if (this._cursorWatch != null) {
+            this._logger.log_debug('_stopCloningMouse()');
+
+            this._cursorWatch.remove();
+            this._cursorWatch = null;
+
+            this._cursorTracker.disconnect(this._cursorChangedConnection);
+            this._cursorChangedConnection = null;
+
+            this._cursorTracker.disconnect(this._cursorVisibilityChangedConnection);
+            this._cursorVisibilityChangedConnection = null;
+
+            this._overlayManager.removeActor(this._cursorActor);
+        }
+
+        this._showSystemCursor();
+
+        this._logger.log_debug('_disableCloningMouse()');
+
+        this._cursorTracker = null;
+        this._cursorSprite.destroy();
+        this._cursorSprite = null;
+        this._cursorActor.destroy();
+        this._cursorActor = null;
+        this._cursorWatcher = null;
+    }
+
+    _updateMousePosition() {
+        const [x, y] = global.get_pointer();
+        this._cursorActor.set_position(x, y);
+    }
+
+    _updateMouseSprite() {
+        const sprite = this._cursorTracker.get_sprite();
+        if (sprite) {
+            this._cursorSprite.content.texture = sprite;
+            this._cursorSprite.show();
+        } else {
+            this._cursorSprite.hide();
+        }
+
+        const [xHot, yHot] = this._cursorTracker.get_hot();
+        this._cursorSprite.set({
+            translation_x: -xHot,
+            translation_y: -yHot,
+        });
+    }
+
+    _showSystemCursor() {
+        const seat = global.stage.context.get_backend().get_default_seat();
+
+        if (this._cursorUnfocusInhibited) {
+            seat.uninhibit_unfocus();
+            this._cursorUnfocusInhibited = false;
+        }
+
+        if (this._cursorHidden) {
+            this._cursorHidden = false;
+            this._cursorTracker.uninhibit_cursor_visibility();
+        }
+    }
+
+    _hideSystemCursor() {
+        const seat = global.stage.context.get_backend().get_default_seat();
+
+        if (!this._cursorUnfocusInhibited) {
+            seat.inhibit_unfocus();
+            this._cursorUnfocusInhibited = true;
+        }
+
+        if (!this._cursorHidden) {
+            this._cursorHidden = true;
+            this._cursorTracker.inhibit_cursor_visibility();
+        }
+    }
+}

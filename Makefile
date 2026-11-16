@@ -1,6 +1,6 @@
 VERSION  := 55
 # Shown to users as the version (e.g.o assigns its own "version" number).
-VERSION_NAME := 27.2
+VERSION_NAME := 27.3
 UUID     := soft-brightness-plus@joelkitching.com
 DOMAIN   := soft-brightness-plus
 
@@ -9,7 +9,7 @@ BUILD_DIR   := build
 ZIP_NAME    := $(UUID).v$(VERSION).shell-extension.zip
 
 # Source lists
-JS_SOURCES := src/cursor.js src/extension.js src/logger.js src/prefs.js src/utils.js
+JS_SOURCES := src/cursor.js src/extension.js src/indicator.js src/logger.js src/monitor.js src/overlay.js src/prefs.js src/screenshot.js src/utils.js
 SCHEMA_XML := schemas/org.gnome.shell.extensions.soft-brightness-plus.gschema.xml
 
 # Translations
