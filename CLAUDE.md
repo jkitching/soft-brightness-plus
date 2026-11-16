@@ -84,9 +84,14 @@ git tag v50
 git push origin v50
 ```
 
-The Release workflow fires automatically:
-1. **build** job: checks out the tagged commit, builds the zip, extracts the `### Version XX` section from README.md as release notes (fails if not found), creates the GitHub release, attaches the zip.
-2. **ego-deploy** job: pauses for required-reviewer approval (you, via the "ego-deploy" GitHub Environment). Once approved, uploads the zip to extensions.gnome.org.
+The Release workflow fires automatically: it checks out the tagged commit, builds the zip, extracts the `### Version XX` section from README.md as release notes (fails if not found), creates the GitHub release and attaches the zip.
+
+### Uploading to extensions.gnome.org
+Uploads are done by hand on extensions.gnome.org, with an upload message
+Joel writes himself. CI has no e.g.o credentials. Only one version per set
+of shell versions can be in review at a time: a new upload auto-rejects a
+pending upload that lists exactly the same shell versions. See
+`.ego-work/PLAN.md` for the current upload sequence.
 
 ### If the build fails (e.g. missing README section)
 Fix the issue, push to master, then retrigger without deleting the tag:
@@ -94,13 +99,6 @@ Fix the issue, push to master, then retrigger without deleting the tag:
 GitHub → Actions → Release → Run workflow → enter the tag (e.g. v50)
 ```
 Or via CLI: `gh workflow run release.yaml -f tag=v50`
-
-### One-time setup (ego-deploy environment)
-In repo Settings → Environments → ego-deploy:
-- Add yourself as a required reviewer
-- Add `EGO_USER` and `EGO_PASSWORD` secrets
-
-The environment protection means no workflow — including one pushed by an agent — can access those credentials without your explicit approval click.
 
 ## Backward Compatibility Patterns
 
