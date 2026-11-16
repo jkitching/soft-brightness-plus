@@ -93,10 +93,8 @@ export default class SoftBrightnessExtension extends Extension {
     }
 
     disable() {
-        // In order to maintain the same brightness settings when the device is
-        // locked and unlocked, "session-modes" includes "unlock-dialog" in
-        // metadata.json.  The extension will remain active while the lock screen
-        // is shown.
+        // "unlock-dialog" is in session-modes so the brightness stays the same
+        // on the lock screen; the extension stays enabled while it is shown.
         this._logger.log_debug('disable(), session mode = ' + Main.sessionMode.currentMode);
 
         this._monitorManager.disable();
@@ -736,6 +734,7 @@ class CursorManager {
         this._logger.log_debug('_disableCloningMouse()');
 
         this._cursorTracker = null;
+        this._cursorSprite.destroy();
         this._cursorSprite = null;
         this._cursorActor.destroy();
         this._cursorActor = null;

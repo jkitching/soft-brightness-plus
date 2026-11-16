@@ -16,5 +16,5 @@
   "url": "https://github.com/jkitching/soft-brightness-plus",
   "uuid": "soft-brightness-plus@joelkitching.com",
   "vcs_revision": "@VCS_TAG@",
-  "version": @version@
+  "version-name": "@version_name@"
 }

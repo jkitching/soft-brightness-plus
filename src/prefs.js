@@ -51,7 +51,7 @@ const PreferencesPage = GObject.registerClass(class PreferencesPage extends Adw.
             });
             group.add(this.title_label);
 
-            const versionString = this._metadata['version'] + ' / git ' + this._metadata['vcs_revision'];
+            const versionString = this._metadata['version-name'] + ' / git ' + this._metadata['vcs_revision'];
             this.version_label = new Gtk.Label({
                 use_markup: true,
                 label: '<span size="small">' + _('Version') +

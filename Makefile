@@ -1,4 +1,6 @@
 VERSION  := 55
+# Shown to users as the version (e.g.o assigns its own "version" number).
+VERSION_NAME := 27.1
 UUID     := soft-brightness-plus@joelkitching.com
 DOMAIN   := soft-brightness-plus
 
@@ -25,7 +27,7 @@ all: $(BUILD_DIR)/metadata.json $(BUILD_DIR)/schemas/gschemas.compiled $(MO_FILE
 $(BUILD_DIR)/metadata.json: src/metadata.json.in Makefile
 	@mkdir -p $(BUILD_DIR)
 	sed \
-	  -e 's|@version@|$(VERSION)|g' \
+	  -e 's|@version_name@|$(VERSION_NAME)|g' \
 	  -e 's|@VCS_TAG@|$(VCS_TAG)|g' \
 	  $< > $@
 
