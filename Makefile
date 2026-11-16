@@ -94,18 +94,16 @@ screenshot: zip
 
 # ── clean ─────────────────────────────────────────────────────────────────────
 # ── shexli (the checker e.g.o runs on uploads) ───────────────────────────────
+# Runs a pinned shexli through uv, so it doesn't depend on the system Python.
 # Fails on shexli errors. EGO-M-004 is ignored because shexli 0.2.1 treats
 # GNOME 51 as a future release; the copy e.g.o runs accepts it.
 SHEXLI_VERSION := 0.2.1
-SHEXLI_VENV    := .venv-shexli
+SHEXLI_PYTHON  := 3.13
 SHEXLI_IGNORE  := EGO-M-004
+SHEXLI         := uvx --quiet --python $(SHEXLI_PYTHON) shexli@$(SHEXLI_VERSION)
 
-$(SHEXLI_VENV)/bin/shexli:
-	python3 -m venv $(SHEXLI_VENV)
-	$(SHEXLI_VENV)/bin/pip install -q shexli==$(SHEXLI_VERSION)
-
-shexli: zip $(SHEXLI_VENV)/bin/shexli
-	python3 test/shexli-check.py --shexli $(SHEXLI_VENV)/bin/shexli \
+shexli: zip
+	python3 test/shexli-check.py --shexli "$(SHEXLI)" \
 	  $(addprefix --ignore ,$(SHEXLI_IGNORE)) $(BUILD_DIR)/extension.zip
 
 clean:
