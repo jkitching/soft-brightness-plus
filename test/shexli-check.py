@@ -5,19 +5,22 @@
 
 import argparse
 import json
+import shlex
 import subprocess
 import sys
 
 parser = argparse.ArgumentParser()
-parser.add_argument('--shexli', default='shexli')
+parser.add_argument('--shexli', default='shexli',
+                    help='command that runs shexli, e.g. "uvx shexli"')
 parser.add_argument('--ignore', action='append', default=[],
                     help='rule id whose errors are reported but not fatal')
 parser.add_argument('zip')
 args = parser.parse_args()
 
-subprocess.run([args.shexli, args.zip], check=True)
+shexli = shlex.split(args.shexli)
+subprocess.run([*shexli, args.zip], check=True)
 
-report = subprocess.run([args.shexli, '--format', 'json', args.zip],
+report = subprocess.run([*shexli, '--format', 'json', args.zip],
                         check=True, capture_output=True, text=True)
 errors = [f['rule_id'] for f in json.loads(report.stdout)['findings']
           if f['severity'] == 'error' and f['rule_id'] not in args.ignore]
