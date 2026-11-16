@@ -17,7 +17,7 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 GNOME_VERSION="${GNOME_VERSION:-46}"
-IMAGE="sbp-e2e-gnome${GNOME_VERSION}"
+IMAGE="sbp-e2e-env-gnome${GNOME_VERSION}"
 ZIP="${REPO_ROOT}/build/extension.zip"
 MODES="${1:-both}"
 
@@ -45,8 +45,9 @@ run_mode() {
     if docker run --rm \
         -e "DIMMING_MODE=${DIMMING_MODE:-}" \
         -v "${ZIP}:/ext.zip:ro" \
+        -v "${REPO_ROOT}/test/e2e:/e2e:ro" \
         "${IMAGE}" \
-        /run-test.sh "${mode}"; then
+        /e2e/run-test.sh "${mode}"; then
         echo "── ${mode}: PASSED"
     else
         FAILED=$((FAILED + 1))

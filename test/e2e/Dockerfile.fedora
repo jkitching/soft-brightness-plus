@@ -1,7 +1,9 @@
 # Parameterized e2e image: builds on the prebuilt GNOME containers from
 # https://github.com/jkitching/x11docker-gnome (ghcr.io/jkitching/gnome-shell-XY),
-# where Fedora N consistently maps to GNOME N. Only the e2e test tooling is
-# added on top.
+# where Fedora N consistently maps to GNOME N. Only the packages the tests
+# need are added on top. The test scripts are not part of the image:
+# test/e2e.sh mounts test/e2e/ at /e2e when it runs a container, so editing
+# them needs no rebuild.
 #
 # Build: docker build --build-arg GNOME_VERSION=49 -f Dockerfile.fedora .
 #
@@ -36,11 +38,6 @@ RUN useradd -ms /bin/bash tester && \
     chown tester:tester /tmp/runtime-tester && \
     chmod 700 /tmp/runtime-tester && \
     chmod 1777 /tmp/.X11-unix
-
-COPY run-test.sh /run-test.sh
-COPY fake-logind.js /fake-logind.js
-COPY grab-frame.js /grab-frame.js
-RUN chmod +x /run-test.sh
 
 USER tester
 ENV HOME=/home/tester

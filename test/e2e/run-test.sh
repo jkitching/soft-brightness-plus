@@ -97,7 +97,7 @@ dbus-daemon --session \
     --address="unix:path=${FAKE_SYSTEM_BUS}" \
     --print-pid --fork >/dev/null
 export DBUS_SYSTEM_BUS_ADDRESS="unix:path=${FAKE_SYSTEM_BUS}"
-gjs /fake-logind.js &
+gjs /e2e/fake-logind.js &
 LOGIND_PID=$!
 sleep 1
 
@@ -175,7 +175,7 @@ pixel_capture_failed() {
     PIXEL_CHECKS=false
 }
 
-if ! gjs /grab-frame.js "${SCREEN_BASE}" auto; then
+if ! gjs /e2e/grab-frame.js "${SCREEN_BASE}" auto; then
     pixel_capture_failed "screencast baseline capture failed"
 fi
 
@@ -210,7 +210,7 @@ else
 fi
 
 if [ "${PIXEL_CHECKS}" = "true" ]; then
-    if ! gjs /grab-frame.js "${SCREEN_DIMMED}" auto; then
+    if ! gjs /e2e/grab-frame.js "${SCREEN_DIMMED}" auto; then
         pixel_capture_failed "screencast dimmed capture failed"
     fi
 fi
