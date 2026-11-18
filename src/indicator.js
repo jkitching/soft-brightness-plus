@@ -41,8 +41,11 @@ class OverlayBrightnessItem extends QuickSlider {
         this._icon.style = 'color: -st-accent-color;';
 
         // Connect slider value changes to our brightness setter
-        this._sliderChangedId = this.slider.connect('notify::value',
-            () => this._onSliderChanged());
+        this._settingSliderValue = false;
+        this.slider.connectObject('notify::value', () => {
+            if (!this._settingSliderValue)
+                this._onSliderChanged();
+        }, this);
 
         // Watch for min-brightness setting changes
         this._settings.connectObject(
@@ -83,10 +86,7 @@ class OverlayBrightnessItem extends QuickSlider {
         if (value < minBrightness) {
             this._logger.log_debug(`OverlayBrightnessItem: slider value ${value} below minimum ${minBrightness}, clamping`);
             value = minBrightness;
-            // Update slider to show the clamped value
-            this.slider.block_signal_handler(this._sliderChangedId);
-            this.slider.value = value;
-            this.slider.unblock_signal_handler(this._sliderChangedId);
+            this._setSliderValue(value);
         }
 
         this._logger.log_debug(`OverlayBrightnessItem: slider changed to ${value}`);
@@ -94,12 +94,16 @@ class OverlayBrightnessItem extends QuickSlider {
         this._settings.set_double('current-brightness', value);
     }
 
+    // Sets the slider without treating it as a change by the user.
+    _setSliderValue(value) {
+        this._settingSliderValue = true;
+        this.slider.value = value;
+        this._settingSliderValue = false;
+    }
+
     _sync() {
-        // Block signal to avoid feedback loop when updating slider
-        this.slider.block_signal_handler(this._sliderChangedId);
         const brightness = this._settings.get_double('current-brightness');
-        this.slider.value = brightness;
-        this.slider.unblock_signal_handler(this._sliderChangedId);
+        this._setSliderValue(brightness);
         this._logger.log_debug(`OverlayBrightnessItem: synced to brightness ${brightness}`);
     }
 
@@ -111,10 +115,7 @@ class OverlayBrightnessItem extends QuickSlider {
     }
 
     destroy() {
-        if (this._sliderChangedId) {
-            this.slider.disconnect(this._sliderChangedId);
-            this._sliderChangedId = null;
-        }
+        this.slider.disconnectObject(this);
         this._settings.disconnectObject(this);
         this._logger.log_debug('OverlayBrightnessItem: destroyed');
         super.destroy();
