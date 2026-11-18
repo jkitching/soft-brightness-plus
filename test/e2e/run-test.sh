@@ -16,6 +16,10 @@ mkdir -p "${EXT_DIR}"
 unzip -q /ext.zip -d "${EXT_DIR}"
 echo "  installed ${UUID}"
 
+# Test-only helper that takes Print-Screen-style screenshots on request.
+HELPER_UUID="sbp-screenshot-helper@test"
+cp -r /e2e/screenshot-helper "${HOME}/.local/share/gnome-shell/extensions/${HELPER_UUID}"
+
 # Compile schemas — the zip ships only the .xml (e.g.o. requirement);
 # we must compile locally before GNOME Shell tries to load them.
 glib-compile-schemas "${EXT_DIR}/schemas/"
@@ -40,15 +44,15 @@ trap cleanup EXIT
 
 # Run GNOME Shell inside a dedicated dbus session
 # bash -s passes positional args ($1..$3) to the here-doc script
-dbus-run-session -- bash -s "${MODE}" "${UUID}" "${LOG}" "${SETTLE}" "${DIMMING_MODE:-}" <<'INNER'
+dbus-run-session -- bash -s "${MODE}" "${UUID}" "${LOG}" "${SETTLE}" "${DIMMING_MODE:-}" "${HELPER_UUID}" <<'INNER'
 set -euo pipefail
-MODE="$1"; UUID="$2"; LOG="$3"; SETTLE="$4"; DIMMING_MODE="$5"
+MODE="$1"; UUID="$2"; LOG="$3"; SETTLE="$4"; DIMMING_MODE="$5"; HELPER_UUID="$6"
 EXT_DIR="${HOME}/.local/share/gnome-shell/extensions/${UUID}"
 SCHEMA_DIR="${EXT_DIR}/schemas"
 SCHEMA_ID="org.gnome.shell.extensions.soft-brightness-plus"
 
 # Enable the extension before gnome-shell reads settings
-gsettings set org.gnome.shell enabled-extensions "['${UUID}']"
+gsettings set org.gnome.shell enabled-extensions "['${UUID}', '${HELPER_UUID}']"
 
 # Enable extension debug logging so brightness changes appear in gnome-shell log
 GSETTINGS_SCHEMA_DIR="${SCHEMA_DIR}" \
@@ -268,6 +272,57 @@ if [ "${PIXEL_CHECKS}" = "true" ]; then
             fi
         fi
     fi
+fi
+
+# Check: a screenshot taken the way Print Screen takes it (stage to
+# content) is neither black nor transparent, shows the screen undimmed
+# (the extension hides its dimming while capturing), and the dimming comes
+# back afterwards (#59).
+SHOT="/tmp/sbp-shot.png"
+rm -f "${SHOT}" "${SHOT}.err"
+touch /tmp/sbp-shot-trigger
+for _ in $(seq 1 40); do
+    [ -s "${SHOT}" ] || [ -e "${SHOT}.err" ] && break
+    sleep 0.25
+done
+if [ ! -s "${SHOT}" ]; then
+    echo "  FAIL: no stage screenshot from the helper ($(cat "${SHOT}.err" 2>/dev/null || echo timeout))"
+    kill "${GS_PID}" 2>/dev/null || true
+    exit 1
+fi
+MEAN_SHOT=$(convert "${SHOT}" -alpha off -colorspace Gray -format "%[fx:mean]" info: 2>/dev/null || echo "0")
+ALPHA_SHOT=$(convert "${SHOT}" -alpha extract -format "%[fx:mean]" info: 2>/dev/null || echo "0")
+echo "  Visual: stage screenshot mean=${MEAN_SHOT} alpha=${ALPHA_SHOT}"
+SHOT_OK=$(awk "BEGIN { print (${ALPHA_SHOT} > 0.9 && ${MEAN_SHOT} > 0.02) ? \"yes\" : \"no\" }")
+if [ "${SHOT_OK}" = "no" ]; then
+    echo "  FAIL: stage screenshot is black or transparent (#59)"
+    kill "${GS_PID}" 2>/dev/null || true
+    exit 1
+fi
+echo "  PASS: stage screenshot is not black or transparent"
+if [ "${PIXEL_CHECKS}" = "true" ]; then
+    UNDIMMED_OK=$(awk "BEGIN { print (${MEAN_SHOT} > ${MEAN_DIMMED} * 1.05) ? \"yes\" : \"no\" }")
+    if [ "${UNDIMMED_OK}" = "yes" ]; then
+        echo "  PASS: stage screenshot is undimmed"
+    else
+        echo "  FAIL: stage screenshot is dimmed (mean=${MEAN_SHOT}, dimmed screen=${MEAN_DIMMED})"
+        kill "${GS_PID}" 2>/dev/null || true
+        exit 1
+    fi
+    sleep 2
+    SCREEN_AFTER="/tmp/screen-after-shot.png"
+    if ! gjs /e2e/grab-frame.js "${SCREEN_AFTER}" auto; then
+        pixel_capture_failed "screencast capture after the screenshot failed"
+    fi
+    MEAN_AFTER=$(convert "${SCREEN_AFTER}" -alpha off -colorspace Gray -format "%[fx:mean]" info: 2>/dev/null || echo "0")
+    echo "  Visual: mean after screenshot=${MEAN_AFTER} (baseline ${MEAN_BASE})"
+    REDIMMED_OK=$(awk "BEGIN { print (${MEAN_AFTER} < ${MEAN_BASE} * 0.90) ? \"yes\" : \"no\" }")
+    if [ "${REDIMMED_OK}" = "no" ]; then
+        echo "  FAIL: screen is not dimmed again after the screenshot"
+        kill "${GS_PID}" 2>/dev/null || true
+        exit 1
+    fi
+    echo "  PASS: screen is dimmed again after the screenshot"
 fi
 
 # Check: no JS exception from the extension while dimmed (cursor cloning

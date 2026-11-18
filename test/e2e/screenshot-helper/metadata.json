@@ -1,0 +1,6 @@
+{
+  "name": "Soft Brightness Plus e2e screenshot helper",
+  "description": "Test-only: takes a stage screenshot, as Print Screen does, when the e2e test asks for one.",
+  "uuid": "sbp-screenshot-helper@test",
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51"]
+}
