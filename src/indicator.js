@@ -45,28 +45,19 @@ class OverlayBrightnessItem extends QuickSlider {
             () => this._onSliderChanged());
 
         // Watch for min-brightness setting changes
-        this._minBrightnessChangedId = this._settings.connect('changed::min-brightness',
-            () => {
+        this._settings.connectObject(
+            'changed::min-brightness', () => {
                 const minBrightness = this._settings.get_double('min-brightness');
                 this._logger.log_debug(`OverlayBrightnessItem: min-brightness changed to ${minBrightness}`);
                 // If current brightness is below new minimum, adjust it
                 if (this.slider.value < minBrightness) {
                     this._onSliderChanged();
                 }
-            });
-
-        // Watch for current-brightness setting changes (e.g., from hardware brightness watcher)
-        this._brightnessChangedId = this._settings.connect('changed::current-brightness',
-            () => {
-                this._logger.log_debug('OverlayBrightnessItem: current-brightness changed externally, syncing');
-                this._sync();
-            });
-
-        // Watch for use-backlight setting changes to show/hide slider
-        this._useBacklightChangedId = this._settings.connect('changed::use-backlight',
-            () => {
-                this._updateVisibility();
-            });
+            },
+            // e.g. from the hardware brightness watcher
+            'changed::current-brightness', () => this._sync(),
+            'changed::use-backlight', () => this._updateVisibility(),
+            this);
 
         // Set initial value from current brightness
         this._sync();
@@ -124,18 +115,7 @@ class OverlayBrightnessItem extends QuickSlider {
             this.slider.disconnect(this._sliderChangedId);
             this._sliderChangedId = null;
         }
-        if (this._minBrightnessChangedId) {
-            this._settings.disconnect(this._minBrightnessChangedId);
-            this._minBrightnessChangedId = null;
-        }
-        if (this._brightnessChangedId) {
-            this._settings.disconnect(this._brightnessChangedId);
-            this._brightnessChangedId = null;
-        }
-        if (this._useBacklightChangedId) {
-            this._settings.disconnect(this._useBacklightChangedId);
-            this._useBacklightChangedId = null;
-        }
+        this._settings.disconnectObject(this);
         this._logger.log_debug('OverlayBrightnessItem: destroyed');
         super.destroy();
     }
@@ -155,7 +135,6 @@ export class IndicatorManager {
 
         // Custom slider approach
         this._overlayBrightnessItem = null;
-        this._hardwareBrightnessChangedId = null;
     }
 
     getProxy() {
@@ -196,7 +175,7 @@ export class IndicatorManager {
         // Watch hardware brightness changes to sync overlay when in "control together" mode
         if (this._slider) {
             this._logger.log_debug('IndicatorManager: connecting to hardware brightness slider');
-            this._hardwareBrightnessChangedId = this._slider.connect('notify::value', () => {
+            this._slider.connectObject('notify::value', () => {
                 const useBacklight = this._settings.get_boolean('use-backlight');
                 const hardwareValue = this._slider.value;
                 this._logger.log_debug(`IndicatorManager: hardware brightness changed to ${hardwareValue}, use-backlight=${useBacklight}`);
@@ -206,7 +185,7 @@ export class IndicatorManager {
                     this._logger.log_debug(`IndicatorManager: syncing overlay to hardware brightness ${hardwareValue}`);
                     this._settings.set_double('current-brightness', hardwareValue);
                 }
-            });
+            }, this);
             this._logger.log_debug(`IndicatorManager: hardware brightness watcher connected`);
         } else {
             this._logger.log_debug('IndicatorManager: WARNING - could not find hardware brightness slider to watch');
@@ -270,10 +249,10 @@ export class IndicatorManager {
     }
 
     disable() {
-        // If _enableTimeoutId is non-null, _enable() has not run yet,
-        // and will not run.
-        GLib.source_remove(this._enableTimeoutId);
-        this._enableTimeoutId = null;
+        if (this._enableTimeoutId !== null) {
+            GLib.source_remove(this._enableTimeoutId);
+            this._enableTimeoutId = null;
+        }
 
         // Cleanup custom slider
         if (this._overlayBrightnessItem) {
@@ -281,13 +260,8 @@ export class IndicatorManager {
             this._overlayBrightnessItem = null;
         }
 
-        // Cleanup hardware brightness watcher
-        if (this._hardwareBrightnessChangedId) {
-            if (this._slider) {
-                this._slider.disconnect(this._hardwareBrightnessChangedId);
-            }
-            this._hardwareBrightnessChangedId = null;
-        }
+        if (this._slider)
+            this._slider.disconnectObject(this);
 
         this._indicator = null;
         this._slider = null;

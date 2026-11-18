@@ -24,7 +24,6 @@ export class MonitorManager {
         this._logger = logger;
         this._settings = settings;
 
-        this._monitorsChangedConnection = null;
         this._displayConfigProxy = null;
         this._backendManager = null;
         this._monitorNames = null;
@@ -44,18 +43,17 @@ export class MonitorManager {
             this._on_monitors_change();
         });
 
-        this._monitorsChangedConnection = Main.layoutManager.connect('monitors-changed', this._on_monitors_change.bind(this));
+        Main.layoutManager.connectObject('monitors-changed', this._on_monitors_change.bind(this), this);
     }
 
     disable() {
         this._logger.log_debug('_disableMonitor2ing()');
 
-        Main.layoutManager.disconnect(this._monitorsChangedConnection);
+        Main.layoutManager.disconnectObject(this);
 
         this._logger = null;
         this._settings = null;
 
-        this._monitorsChangedConnection = null;
         this._displayConfigProxy = null;
         this._backendManager = null;
         this._monitorNames = null;

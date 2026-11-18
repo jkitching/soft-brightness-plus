@@ -77,7 +77,7 @@ export class CursorTrackerPointerWatcher {
     addWatch(fn) {
         const laters = global.compositor.get_laters();
         let laterId = 0;
-        const positionId = this._cursorTracker.connect('position-invalidated', () => {
+        this._cursorTracker.connectObject('position-invalidated', () => {
             if (laterId)
                 return;
             laterId = laters.add(Meta.LaterType.BEFORE_REDRAW, () => {
@@ -85,10 +85,10 @@ export class CursorTrackerPointerWatcher {
                 fn();
                 return GLib.SOURCE_REMOVE;
             });
-        });
+        }, this);
         return {
             remove: () => {
-                this._cursorTracker.disconnect(positionId);
+                this._cursorTracker.disconnectObject(this);
                 if (laterId)
                     laters.remove(laterId);
             },
@@ -113,7 +113,6 @@ export class CursorManager {
         // Set/destroyed by enable/disable
         this._enableTimeoutId = null;
         this._cloneMouseSetting = null;
-        this._cloneMouseSettingChangedConnection = null;
 
         // Set/destroyed by _enableCloningMouse/_disableCloningMouse
         this._cursorTracker = null;
@@ -121,8 +120,6 @@ export class CursorManager {
         this._cursorActor = null;
         this._cursorWatcher = null;
         this._cursorWatch = null;
-        this._cursorChangedConnection = null;
-        this._cursorVisibilityChangedConnection = null;
 
         // Set/destroyed by _hideSystemCursor/_showSystemCursor
         this._cursorUnfocusInhibited = false;
@@ -149,8 +146,8 @@ export class CursorManager {
     _enable() {
         this._cloneMouseSetting = this._settings.get_boolean('clone-mouse');
         this.setActive(true);
-        this._cloneMouseSettingChangedConnection = this._settings.connect(
-            'changed::clone-mouse', this._on_clone_mouse_change.bind(this));
+        this._settings.connectObject(
+            'changed::clone-mouse', this._on_clone_mouse_change.bind(this), this);
     }
 
     setActive(active) {
@@ -179,18 +176,12 @@ export class CursorManager {
     }
 
     disable() {
-        // If _enableTimeoutId is non-null, _enable() has not run yet, and will
-        // not run.  Do not run _disable() in this case.
-        GLib.source_remove(this._enableTimeoutId);
         if (this._enableTimeoutId !== null) {
-            return;
+            GLib.source_remove(this._enableTimeoutId);
+            this._enableTimeoutId = null;
         }
-        this._enableTimeoutId = null;
         this._changeHookFn = null;
-
-        this._settings.disconnect(this._cloneMouseSettingChangedConnection);
-        this._cloneMouseSettingChangedConnection = null;
-
+        this._settings.disconnectObject(this);
         this.setActive(false);
     }
 
@@ -230,10 +221,10 @@ export class CursorManager {
 
         if (this._cursorWatch == null) {
             this._overlayManager.addActor(this._cursorActor);
-            this._cursorChangedConnection = this._cursorTracker.connect(
-                'cursor-changed', this._updateMouseSprite.bind(this));
-            this._cursorVisibilityChangedConnection = this._cursorTracker.connect(
-                'visibility-changed', this._updateMouseSprite.bind(this));
+            this._cursorTracker.connectObject(
+                'cursor-changed', this._updateMouseSprite.bind(this),
+                'visibility-changed', this._updateMouseSprite.bind(this),
+                this);
             this._cursorWatch = this._cursorWatcher.addWatch(this._updateMousePosition.bind(this));
 
             this._updateMouseSprite();
@@ -250,11 +241,7 @@ export class CursorManager {
             this._cursorWatch.remove();
             this._cursorWatch = null;
 
-            this._cursorTracker.disconnect(this._cursorChangedConnection);
-            this._cursorChangedConnection = null;
-
-            this._cursorTracker.disconnect(this._cursorVisibilityChangedConnection);
-            this._cursorVisibilityChangedConnection = null;
+            this._cursorTracker.disconnectObject(this);
 
             this._overlayManager.removeActor(this._cursorActor);
         }

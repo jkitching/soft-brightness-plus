@@ -38,7 +38,6 @@ export default class SoftBrightnessExtension extends Extension {
         this._cursorManager = null;
         this._indicatorManager = null;
         this._screenshotManager = null;
-        this._removeSettingsCallbacks = [];
     }
 
     // Base functionality: set-up and tear down logger, settings and debug setting monitoring
@@ -118,27 +117,20 @@ export default class SoftBrightnessExtension extends Extension {
     _enableSettingsMonitoring() {
         this._logger.log_debug('_enableSettingsMonitoring()');
 
-        const callbacks = {
-            'changed::min-brightness': () => this._on_brightness_change(false),
-            'changed::current-brightness': () => this._on_brightness_change(false),
-            'changed::monitors': () => this._on_brightness_change(true),
-            'changed::builtin-monitor': () => this._on_brightness_change(true),
-            'changed::use-backlight': () => this._on_brightness_change(true),
-            'changed::prevent-unredirect': () => this._on_brightness_change(true),
-            'changed::debug': () => this._on_debug_change(),
-        }
-        this._removeSettingsCallbacks = Object.entries(callbacks).map(
-            ([name, fn]) => {
-                const conn = this._settings.connect(name, fn);
-                return () => this._settings.disconnect(conn);
-            }
-        );
+        this._settings.connectObject(
+            'changed::min-brightness', () => this._on_brightness_change(false),
+            'changed::current-brightness', () => this._on_brightness_change(false),
+            'changed::monitors', () => this._on_brightness_change(true),
+            'changed::builtin-monitor', () => this._on_brightness_change(true),
+            'changed::use-backlight', () => this._on_brightness_change(true),
+            'changed::prevent-unredirect', () => this._on_brightness_change(true),
+            'changed::debug', () => this._on_debug_change(),
+            this);
     }
 
     _disableSettingsMonitoring() {
         this._logger.log_debug('_disableSettingsMonitoring()');
-        this._removeSettingsCallbacks.forEach((fn) => fn());
-        this._removeSettingsCallbacks = [];
+        this._settings.disconnectObject(this);
     }
 
     _on_brightness_change(force) {

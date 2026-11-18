@@ -15,7 +15,6 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
@@ -29,8 +28,6 @@ export class OverlayManager {
 
         this._overlays = null;
         this._actorGroup = null;
-        this._actorAddedConnection = null;
-        this._actorRemovedConnection = null;
     }
 
     enable() {
@@ -39,24 +36,14 @@ export class OverlayManager {
         Shell.util_set_hidden_from_pick(this._actorGroup, true);
         global.stage.add_child(this._actorGroup);
 
-        // In GS 45, use of "actor" was renamed to "child".
-        const clutterContainer = Clutter.Container !== undefined;
-        this._actorAddedConnection = global.stage.connect(
-            clutterContainer ? 'actor-added' : 'child-added',
-            this._restackOverlays.bind(this),
-        );
-        this._actorRemovedConnection = global.stage.connect(
-            clutterContainer ? 'actor-removed' : 'child-removed',
-            this._restackOverlays.bind(this),
-        );
+        global.stage.connectObject(
+            'child-added', this._restackOverlays.bind(this),
+            'child-removed', this._restackOverlays.bind(this),
+            this);
     }
 
     disable() {
-        global.stage.disconnect(this._actorAddedConnection);
-        global.stage.disconnect(this._actorRemovedConnection);
-
-        this._actorAddedConnection = null;
-        this._actorRemovedConnection = null;
+        global.stage.disconnectObject(this);
 
         this.hideOverlays(true);
         this._overlays = null;
