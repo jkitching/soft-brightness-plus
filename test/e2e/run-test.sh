@@ -337,6 +337,23 @@ if grep -A8 "JS ERROR" "${LOG}" 2>/dev/null | grep -q "${UUID}"; then
 fi
 echo "  PASS: no JS exceptions from the extension while dimmed"
 
+# Check: disabling and re-enabling quickly, while dimmed, leaves no JS
+# exception behind (e.g. an async D-Bus reply arriving after disable()).
+# The check above already failed on any earlier exception, so any match
+# now is new.
+for _ in $(seq 1 10); do
+    gnome-extensions disable "${UUID}"
+    gnome-extensions enable "${UUID}"
+done
+sleep 3
+if grep -A8 "JS ERROR" "${LOG}" 2>/dev/null | grep -q "${UUID}"; then
+    echo "  FAIL: JS exception from the extension after quick disable/enable"
+    grep -A8 "JS ERROR" "${LOG}" | tail -20
+    kill "${GS_PID}" 2>/dev/null || true
+    exit 1
+fi
+echo "  PASS: no JS exceptions after quick disable/enable"
+
 kill "${GS_PID}" 2>/dev/null || true
 wait "${GS_PID}" 2>/dev/null || true
 kill "${LOGIND_PID}" 2>/dev/null || true
