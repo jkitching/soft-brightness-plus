@@ -16,7 +16,12 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import Gio from 'gi://Gio';
 import * as Utils from './utils.js';
+
+function isCancelled(error) {
+    return error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED);
+}
 
 // Monitor change handling
 export class MonitorManager {
@@ -24,6 +29,7 @@ export class MonitorManager {
         this._logger = logger;
         this._settings = settings;
 
+        this._cancellable = null;
         this._displayConfigProxy = null;
         this._backendManager = null;
         this._monitorNames = null;
@@ -33,15 +39,17 @@ export class MonitorManager {
     enable() {
         this._logger.log_debug('_enableMonitor2ing()');
         this._backendManager = global.backend.get_monitor_manager();
+        this._cancellable = new Gio.Cancellable();
         Utils.newDisplayConfig((proxy, error) => {
             if (error) {
-                this._logger.log('newDisplayConfig() callback: Cannot get Display Config: ' + error);
+                if (!isCancelled(error))
+                    this._logger.log('newDisplayConfig() callback: Cannot get Display Config: ' + error);
                 return;
             }
             this._logger.log_debug('newDisplayConfig() callback');
             this._displayConfigProxy = proxy;
             this._on_monitors_change();
-        });
+        }, this._cancellable);
 
         Main.layoutManager.connectObject('monitors-changed', this._on_monitors_change.bind(this), this);
     }
@@ -51,8 +59,9 @@ export class MonitorManager {
 
         Main.layoutManager.disconnectObject(this);
 
-        this._logger = null;
-        this._settings = null;
+        // Pending D-Bus replies call back with a CANCELLED error.
+        this._cancellable.cancel();
+        this._cancellable = null;
 
         this._displayConfigProxy = null;
         this._backendManager = null;
@@ -104,7 +113,8 @@ export class MonitorManager {
         this._logger.log_debug('_on_monitors_change()');
         Utils.getMonitorConfig(this._displayConfigProxy, (result, error) => {
             if (error) {
-                this._logger.log('_on_monitors_change(): cannot get Monitor Config: ' + error);
+                if (!isCancelled(error))
+                    this._logger.log('_on_monitors_change(): cannot get Monitor Config: ' + error);
                 return;
             }
             const monitorNames = [];
@@ -141,6 +151,6 @@ export class MonitorManager {
             if (this._changeHookFn !== null) {
                 this._changeHookFn();
             }
-        });
+        }, this._cancellable);
     }
 }

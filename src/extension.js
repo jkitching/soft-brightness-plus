@@ -90,8 +90,8 @@ export default class SoftBrightnessExtension extends Extension {
         this._logger.log_debug('disable(), session mode = ' + Main.sessionMode.currentMode);
 
         this._monitorManager.disable();
-        this._overlayManager.disable();
         this._cursorManager.disable();
+        this._overlayManager.disable();
         this._indicatorManager.disable();
         this._screenshotManager.disable();
 
@@ -153,41 +153,13 @@ export default class SoftBrightnessExtension extends Extension {
         }
     }
 
-    _getProxy() {
-        // Prefer Main.brightnessManager.globalScale if available (GNOME 49+)
-        const globalScale = Main.brightnessManager?.globalScale;
-        if (globalScale) {
-            // Return a proxy-compatible wrapper around globalScale
-            // Old proxy API: Brightness property with 0-100 scale
-            // New API: value property with 0.0-1.0 scale
-            return {
-                get Brightness() {
-                    return globalScale.value * 100;
-                },
-                set Brightness(percent) {
-                    globalScale.value = percent / 100.0;
-                }
-            };
-        }
-
-        // Fallback to legacy D-Bus proxy
-        return this._indicatorManager.getProxy();
-    }
-
-    // Utility functions to manage the stored brightness value.
-    // If using the backlight, then we use the indicator as the brightness value store, which is linked to gsd.
-    // If not using the backlight, the brightness is stored in the extension setting.
+    // With use-backlight, the backlight (Main.brightnessManager.globalScale,
+    // 0 to 1) is the brightness value store; otherwise the extension setting.
     _storeBrightnessLevel(value) {
-        const proxy = this._getProxy();
-        if (this._settings.get_boolean('use-backlight') && !proxy) {
-            this._logger.log_debug('_storeBrightnessLevel still waiting for proxy...');
-            return;
-        }
-
-        if (this._settings.get_boolean('use-backlight') && proxy.Brightness >= 0) {
-            const convertedBrightness = Math.min(100, Math.round(value * 100.0));
-            this._logger.log_debug('_storeBrightnessLevel(' + value + ') by proxy -> ' + convertedBrightness);
-            proxy.Brightness = convertedBrightness;
+        if (this._settings.get_boolean('use-backlight')) {
+            const scale = Math.min(100, Math.round(value * 100.0)) / 100.0;
+            this._logger.log_debug('_storeBrightnessLevel(' + value + ') by backlight -> ' + scale);
+            Main.brightnessManager.globalScale.value = scale;
         }
 
         // Always store current-brightness value so that when use-backlight is
@@ -197,16 +169,10 @@ export default class SoftBrightnessExtension extends Extension {
     }
 
     _getBrightnessLevel() {
-        const proxy = this._getProxy();
-        if (this._settings.get_boolean('use-backlight') && !proxy) {
-            this._logger.log_debug('_getBrightnessLevel still waiting for proxy...');
-            return 0;
-        }
-
-        if (this._settings.get_boolean('use-backlight') && proxy.Brightness >= 0) {
-            const convertedBrightness = proxy.Brightness / 100.0;
-            this._logger.log_debug('_getBrightnessLevel() by proxy = ' + convertedBrightness + ' <- ' + proxy.Brightness);
-            return convertedBrightness;
+        if (this._settings.get_boolean('use-backlight')) {
+            const brightness = Main.brightnessManager.globalScale.value;
+            this._logger.log_debug('_getBrightnessLevel() by backlight = ' + brightness);
+            return brightness;
         } else {
             const brightness = this._settings.get_double('current-brightness');
             this._logger.log_debug('_getBrightnessLevel() by setting = ' + brightness);

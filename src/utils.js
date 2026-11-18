@@ -33,17 +33,18 @@ const DisplayConfigInterface = `
 
 const DisplayConfigProxy = Gio.DBusProxy.makeProxyWrapper(DisplayConfigInterface);
 
-export function newDisplayConfig(callback) {
+export function newDisplayConfig(callback, cancellable = null) {
     new DisplayConfigProxy(
         Gio.DBus.session,
         'org.gnome.Mutter.DisplayConfig',
         '/org/gnome/Mutter/DisplayConfig',
-        callback
+        callback,
+        cancellable
     );
 }
 
 // Calls back with [[displayName, connector], ...] for the physical monitors.
-export function getMonitorConfig(displayConfigProxy, callback) {
+export function getMonitorConfig(displayConfigProxy, callback, cancellable = null) {
     displayConfigProxy.GetCurrentStateRemote((result, error) => {
         if (error) {
             callback(null, error);
@@ -54,7 +55,7 @@ export function getMonitorConfig(displayConfigProxy, callback) {
             return [displayName, connector];
         });
         callback(monitors, null);
-    });
+    }, cancellable);
 }
 
 // Patches the given function with a preHook.  Returns a callback that,

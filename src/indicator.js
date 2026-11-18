@@ -19,6 +19,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {QuickSlider} from 'resource:///org/gnome/shell/ui/quickSettings.js';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
+import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 // Custom QuickSlider to control overlay brightness independently from hardware brightness
 const OverlayBrightnessItem = GObject.registerClass(
@@ -136,10 +137,6 @@ export class IndicatorManager {
 
         // Custom slider approach
         this._overlayBrightnessItem = null;
-    }
-
-    getProxy() {
-        return this._indicator?._proxy;
     }
 
     enable() {
