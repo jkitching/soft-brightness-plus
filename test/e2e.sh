@@ -44,6 +44,7 @@ run_mode() {
     echo "────────────────────────────────────── ${mode} (GNOME ${GNOME_VERSION})"
     if docker run --rm \
         -e "DIMMING_MODE=${DIMMING_MODE:-}" \
+        -e "OLD_MONITOR_NAME=${OLD_MONITOR_NAME:-}" \
         -v "${ZIP}:/ext.zip:ro" \
         -v "${REPO_ROOT}/test/e2e:/e2e:ro" \
         "${IMAGE}" \

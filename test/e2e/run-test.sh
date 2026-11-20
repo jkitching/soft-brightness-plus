@@ -44,9 +44,9 @@ trap cleanup EXIT
 
 # Run GNOME Shell inside a dedicated dbus session
 # bash -s passes positional args ($1..$3) to the here-doc script
-dbus-run-session -- bash -s "${MODE}" "${UUID}" "${LOG}" "${SETTLE}" "${DIMMING_MODE:-}" "${HELPER_UUID}" <<'INNER'
+dbus-run-session -- bash -s "${MODE}" "${UUID}" "${LOG}" "${SETTLE}" "${DIMMING_MODE:-}" "${HELPER_UUID}" "${OLD_MONITOR_NAME:-}" <<'INNER'
 set -euo pipefail
-MODE="$1"; UUID="$2"; LOG="$3"; SETTLE="$4"; DIMMING_MODE="$5"; HELPER_UUID="$6"
+MODE="$1"; UUID="$2"; LOG="$3"; SETTLE="$4"; DIMMING_MODE="$5"; HELPER_UUID="$6"; OLD_MONITOR_NAME="$7"
 EXT_DIR="${HOME}/.local/share/gnome-shell/extensions/${UUID}"
 SCHEMA_DIR="${EXT_DIR}/schemas"
 SCHEMA_ID="org.gnome.shell.extensions.soft-brightness-plus"
@@ -60,6 +60,11 @@ GSETTINGS_SCHEMA_DIR="${SCHEMA_DIR}" \
 if [ -n "${DIMMING_MODE}" ]; then
     GSETTINGS_SCHEMA_DIR="${SCHEMA_DIR}" \
         gsettings set "${SCHEMA_ID}" dimming-mode "${DIMMING_MODE}"
+fi
+# Simulate a built-in monitor saved by an old version, under its connector name.
+if [ -n "${OLD_MONITOR_NAME}" ]; then
+    GSETTINGS_SCHEMA_DIR="${SCHEMA_DIR}" gsettings set "${SCHEMA_ID}" monitors built-in
+    GSETTINGS_SCHEMA_DIR="${SCHEMA_DIR}" gsettings set "${SCHEMA_ID}" builtin-monitor "${OLD_MONITOR_NAME}"
 fi
 echo "  dimming-mode: $(GSETTINGS_SCHEMA_DIR="${SCHEMA_DIR}" gsettings get "${SCHEMA_ID}" dimming-mode)"
 
@@ -143,6 +148,16 @@ if grep -qiE \
     exit 1
 fi
 echo "  PASS: no extension errors"
+
+if [ -n "${OLD_MONITOR_NAME}" ]; then
+    BUILTIN=$(GSETTINGS_SCHEMA_DIR="${SCHEMA_DIR}" gsettings get "${SCHEMA_ID}" builtin-monitor)
+    echo "  builtin-monitor: ${OLD_MONITOR_NAME} -> ${BUILTIN}"
+    if [ "${BUILTIN}" = "'${OLD_MONITOR_NAME}'" ]; then
+        echo "  FAIL: old connector-name builtin-monitor was not converted"
+        exit 1
+    fi
+    echo "  PASS: old connector-name builtin-monitor converted"
+fi
 
 # Check 3: extension appears in log (informational)
 if grep -q "${UUID}" "${LOG}" 2>/dev/null; then
