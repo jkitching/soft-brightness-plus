@@ -22,7 +22,11 @@ VCS_TAG := $(shell git describe --tags --long --always 2>/dev/null || echo unkno
 all: $(BUILD_DIR)/metadata.json $(BUILD_DIR)/schemas/gschemas.compiled $(MO_FILES)
 
 # ── metadata.json ─────────────────────────────────────────────────────────────
-$(BUILD_DIR)/metadata.json: src/metadata.json.in Makefile
+# vcs-tag changes whenever VCS_TAG does, so a new commit rebuilds metadata.json.
+VCS_STAMP := $(BUILD_DIR)/vcs-tag
+$(shell mkdir -p $(BUILD_DIR); echo '$(VCS_TAG)' | cmp -s - $(VCS_STAMP) || echo '$(VCS_TAG)' > $(VCS_STAMP))
+
+$(BUILD_DIR)/metadata.json: src/metadata.json.in Makefile $(VCS_STAMP)
 	@mkdir -p $(BUILD_DIR)
 	sed \
 	  -e 's|@version@|$(VERSION)|g' \
