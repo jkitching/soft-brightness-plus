@@ -17,7 +17,8 @@
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
-import Meta from 'gi://Meta';
+
+import * as Compat from './compat.js';
 
 // Copied almost verbatim from ui/magnifier.js.
 export const MouseSpriteContent = GObject.registerClass({
@@ -67,35 +68,6 @@ export const MouseSpriteContent = GObject.registerClass({
     }
 });
 
-// Calls fn at most once per frame while the pointer moves. GNOME 51 removed
-// ui/pointerWatcher.js; this follows the cursor tracker like the magnifier.
-export class CursorTrackerPointerWatcher {
-    constructor(cursorTracker) {
-        this._cursorTracker = cursorTracker;
-    }
-
-    addWatch(fn) {
-        const laters = global.compositor.get_laters();
-        let laterId = 0;
-        this._cursorTracker.connectObject('position-invalidated', () => {
-            if (laterId)
-                return;
-            laterId = laters.add(Meta.LaterType.BEFORE_REDRAW, () => {
-                laterId = 0;
-                fn();
-                return GLib.SOURCE_REMOVE;
-            });
-        }, this);
-        return {
-            remove: () => {
-                this._cursorTracker.disconnectObject(this);
-                if (laterId)
-                    laters.remove(laterId);
-            },
-        };
-    }
-}
-
 // Cursor handling
 export class CursorManager {
     constructor(logger, settings, overlayManager) {
@@ -118,7 +90,7 @@ export class CursorManager {
         this._cursorTracker = null;
         this._cursorSprite = null;
         this._cursorActor = null;
-        this._cursorWatcher = null;
+        this._cursorHider = null;
         this._cursorWatch = null;
 
         // Set/destroyed by _hideSystemCursor/_showSystemCursor
@@ -206,17 +178,14 @@ export class CursorManager {
     _enableCloningMouse() {
         this._logger.log_debug('_enableCloningMouse()');
 
-        // In GS 48, CursorTracker.get_for_display was moved to global.backend.get_cursor_tracker.
-        this._cursorTracker = global.backend.get_cursor_tracker !== undefined
-          ? global.backend.get_cursor_tracker()
-          : Meta.CursorTracker.get_for_display(global.display);
+        this._cursorTracker = Compat.getCursorTracker();
+        this._cursorHider = new Compat.CursorHider(this._cursorTracker);
 
         this._cursorSprite = new Clutter.Actor({ request_mode: Clutter.RequestMode.CONTENT_SIZE });
         this._cursorSprite.content = new MouseSpriteContent();
 
         this._cursorActor = new Clutter.Actor();
         this._cursorActor.add_child(this._cursorSprite);
-        this._cursorWatcher = new CursorTrackerPointerWatcher(this._cursorTracker);
 
         if (this._cursorWatch == null) {
             this._overlayManager.addActor(this._cursorActor);
@@ -224,7 +193,7 @@ export class CursorManager {
                 'cursor-changed', this._updateMouseSprite.bind(this),
                 'visibility-changed', this._updateMouseSprite.bind(this),
                 this);
-            this._cursorWatch = this._cursorWatcher.addWatch(this._updateMousePosition.bind(this));
+            this._cursorWatch = Compat.addPointerWatch(this._cursorTracker, this._updateMousePosition.bind(this));
 
             this._updateMouseSprite();
             this._updateMousePosition();
@@ -254,7 +223,7 @@ export class CursorManager {
         this._cursorSprite = null;
         this._cursorActor.destroy();
         this._cursorActor = null;
-        this._cursorWatcher = null;
+        this._cursorHider = null;
     }
 
     _updateMousePosition() {
@@ -279,7 +248,7 @@ export class CursorManager {
     }
 
     _showSystemCursor() {
-        const seat = global.stage.context.get_backend().get_default_seat();
+        const seat = Compat.getDefaultSeat();
 
         if (this._cursorUnfocusInhibited) {
             seat.uninhibit_unfocus();
@@ -288,12 +257,12 @@ export class CursorManager {
 
         if (this._cursorHidden) {
             this._cursorHidden = false;
-            this._cursorTracker.uninhibit_cursor_visibility();
+            this._cursorHider.show();
         }
     }
 
     _hideSystemCursor() {
-        const seat = global.stage.context.get_backend().get_default_seat();
+        const seat = Compat.getDefaultSeat();
 
         if (!this._cursorUnfocusInhibited) {
             seat.inhibit_unfocus();
@@ -302,7 +271,7 @@ export class CursorManager {
 
         if (!this._cursorHidden) {
             this._cursorHidden = true;
-            this._cursorTracker.inhibit_cursor_visibility();
+            this._cursorHider.hide();
         }
     }
 }

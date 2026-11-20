@@ -1,0 +1,90 @@
+// soft-brightness-plus - Control the display's brightness via an alpha channel.
+// Copyright (C) 2026 Joel Kitching (jkitching on Github)
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// GNOME 49 to 51. The build copies this file or gnome45.js into the zip as
+// compat.js; everything that differs between the two lives here.
+
+import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
+
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+export const STAGE_CHILD_ADDED = 'child-added';
+export const STAGE_CHILD_REMOVED = 'child-removed';
+
+export function getCursorTracker() {
+    return global.backend.get_cursor_tracker();
+}
+
+export function getDefaultSeat() {
+    return global.stage.context.get_backend().get_default_seat();
+}
+
+export function disableUnredirect() {
+    global.compositor.disable_unredirect();
+}
+
+export function enableUnredirect() {
+    global.compositor.enable_unredirect();
+}
+
+// Backlight brightness from 0 to 1.
+export function getBacklight() {
+    return Main.brightnessManager.globalScale.value;
+}
+
+export function setBacklight(value) {
+    Main.brightnessManager.globalScale.value = value;
+}
+
+// Hides the system cursor while the extension draws its own.
+export class CursorHider {
+    constructor(cursorTracker) {
+        this._cursorTracker = cursorTracker;
+    }
+
+    hide() {
+        this._cursorTracker.inhibit_cursor_visibility();
+    }
+
+    show() {
+        this._cursorTracker.uninhibit_cursor_visibility();
+    }
+}
+
+// Calls fn at most once per frame while the pointer moves. GNOME 51 removed
+// ui/pointerWatcher.js; this follows the cursor tracker like the magnifier.
+export function addPointerWatch(cursorTracker, fn) {
+    const laters = global.compositor.get_laters();
+    const owner = {};
+    let laterId = 0;
+    cursorTracker.connectObject('position-invalidated', () => {
+        if (laterId)
+            return;
+        laterId = laters.add(Meta.LaterType.BEFORE_REDRAW, () => {
+            laterId = 0;
+            fn();
+            return GLib.SOURCE_REMOVE;
+        });
+    }, owner);
+    return {
+        remove: () => {
+            cursorTracker.disconnectObject(owner);
+            if (laterId)
+                laters.remove(laterId);
+        },
+    };
+}

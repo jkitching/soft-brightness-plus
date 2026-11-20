@@ -15,9 +15,10 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
+
+import * as Compat from './compat.js';
 
 // Core functions to show & hide overlays
 export class OverlayManager {
@@ -37,8 +38,8 @@ export class OverlayManager {
         global.stage.add_child(this._actorGroup);
 
         global.stage.connectObject(
-            'child-added', this._restackOverlays.bind(this),
-            'child-removed', this._restackOverlays.bind(this),
+            Compat.STAGE_CHILD_ADDED, this._restackOverlays.bind(this),
+            Compat.STAGE_CHILD_REMOVED, this._restackOverlays.bind(this),
             this);
     }
 
@@ -162,10 +163,7 @@ export class OverlayManager {
     _preventUnredirect() {
         if (!this._unredirectPrevented) {
             this._logger.log_debug('_preventUnredirect(): disabling unredirects, prevent-unredirect=' + this._settings.get_string('prevent-unredirect'));
-            // In GS 48, *_unredirect_for_display functions were moved to global compositor.
-            global.compositor.disable_unredirect !== undefined
-              ? global.compositor.disable_unredirect()
-              : Meta.disable_unredirect_for_display(global.display);
+            Compat.disableUnredirect();
             this._unredirectPrevented = true;
         }
     }
@@ -173,10 +171,7 @@ export class OverlayManager {
     _allowUnredirect() {
         if (this._unredirectPrevented) {
             this._logger.log_debug('_allowUnredirect(): enabling unredirects, prevent-unredirect=' + this._settings.get_string('prevent-unredirect'));
-            // In GS 48, *_unredirect_for_display functions were moved to global compositor.
-            global.compositor.enable_unredirect !== undefined
-              ? global.compositor.enable_unredirect()
-              : Meta.enable_unredirect_for_display(global.display);
+            Compat.enableUnredirect();
             this._unredirectPrevented = false;
         }
     }

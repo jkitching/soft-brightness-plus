@@ -19,6 +19,7 @@ import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 
+import * as Compat from './compat.js';
 import * as Logger from './logger.js';
 import {CursorManager} from './cursor.js';
 import {IndicatorManager} from './indicator.js';
@@ -153,13 +154,13 @@ export default class SoftBrightnessExtension extends Extension {
         }
     }
 
-    // With use-backlight, the backlight (Main.brightnessManager.globalScale,
-    // 0 to 1) is the brightness value store; otherwise the extension setting.
+    // With use-backlight, the backlight (0 to 1) is the brightness value
+    // store; otherwise, or without a backlight, the extension setting.
     _storeBrightnessLevel(value) {
         if (this._settings.get_boolean('use-backlight')) {
             const scale = Math.min(100, Math.round(value * 100.0)) / 100.0;
             this._logger.log_debug('_storeBrightnessLevel(' + value + ') by backlight -> ' + scale);
-            Main.brightnessManager.globalScale.value = scale;
+            Compat.setBacklight(scale);
         }
 
         // Always store current-brightness value so that when use-backlight is
@@ -169,14 +170,13 @@ export default class SoftBrightnessExtension extends Extension {
     }
 
     _getBrightnessLevel() {
-        if (this._settings.get_boolean('use-backlight')) {
-            const brightness = Main.brightnessManager.globalScale.value;
-            this._logger.log_debug('_getBrightnessLevel() by backlight = ' + brightness);
-            return brightness;
-        } else {
-            const brightness = this._settings.get_double('current-brightness');
-            this._logger.log_debug('_getBrightnessLevel() by setting = ' + brightness);
-            return brightness;
+        const backlight = this._settings.get_boolean('use-backlight') ? Compat.getBacklight() : null;
+        if (backlight !== null) {
+            this._logger.log_debug('_getBrightnessLevel() by backlight = ' + backlight);
+            return backlight;
         }
+        const brightness = this._settings.get_double('current-brightness');
+        this._logger.log_debug('_getBrightnessLevel() by setting = ' + brightness);
+        return brightness;
     }
 }

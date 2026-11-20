@@ -1,12 +1,17 @@
 VERSION  := 55
 # Shown to users as the version (e.g.o assigns its own "version" number).
-VERSION_NAME := 27.5
+VERSION_NAME := 27.6
+# Which compat file goes into the zip as compat.js: 49 (GNOME 49 to 51) or
+# 45 (GNOME 45 to 48). `make zips` builds both.
+GNOME ?= 49
+SHELL_VERSIONS_49 := "49", "50", "51"
+SHELL_VERSIONS_45 := "45", "46", "47", "48"
 UUID     := soft-brightness-plus@joelkitching.com
 DOMAIN   := soft-brightness-plus
 
 INSTALL_DIR := $(HOME)/.local/share/gnome-shell/extensions/$(UUID)
 BUILD_DIR   := build
-ZIP_NAME    := $(UUID).v$(VERSION).shell-extension.zip
+ZIP_NAME    := $(UUID).v$(VERSION)-gnome$(GNOME).shell-extension.zip
 
 # Source lists
 JS_SOURCES := src/cursor.js src/extension.js src/indicator.js src/logger.js src/monitor.js src/overlay.js src/prefs.js src/screenshot.js src/utils.js
@@ -19,15 +24,17 @@ MO_FILES := $(addprefix $(BUILD_DIR)/locale/,$(addsuffix /LC_MESSAGES/$(DOMAIN).
 # Derive VCS tag from git (falls back to "unknown")
 VCS_TAG := $(shell git describe --tags --long --always 2>/dev/null || echo unknown)
 
-.PHONY: all zip dist install clean test test-e2e test-e2e-gnome49 screenshot shexli
+.PHONY: all zip zips dist install clean test test-e2e test-e2e-gnome49 screenshot shexli
 
 all: $(BUILD_DIR)/metadata.json $(BUILD_DIR)/schemas/gschemas.compiled $(MO_FILES)
 
 # ── metadata.json ─────────────────────────────────────────────────────────────
-$(BUILD_DIR)/metadata.json: src/metadata.json.in Makefile
+# Always rebuilt: it depends on GNOME and on the current commit.
+$(BUILD_DIR)/metadata.json: src/metadata.json.in FORCE
 	@mkdir -p $(BUILD_DIR)
 	sed \
 	  -e 's|@version_name@|$(VERSION_NAME)|g' \
+	  -e 's|@shell_versions@|$(SHELL_VERSIONS_$(GNOME))|g' \
 	  -e 's|@VCS_TAG@|$(VCS_TAG)|g' \
 	  $< > $@
 
@@ -47,6 +54,7 @@ zip dist: all
 	@rm -f $(ZIP_NAME)
 	@TMPDIR=$$(mktemp -d) && \
 	  cp $(JS_SOURCES) $(BUILD_DIR)/metadata.json $$TMPDIR/ && \
+	  cp src/compat/gnome$(GNOME).js $$TMPDIR/compat.js && \
 	  mkdir -p $$TMPDIR/schemas && \
 	  cp $(SCHEMA_XML) $$TMPDIR/schemas/ && \
 	  cp -r $(BUILD_DIR)/locale $$TMPDIR/ && \
@@ -55,10 +63,17 @@ zip dist: all
 	@cp $(ZIP_NAME) $(BUILD_DIR)/extension.zip
 	@echo "Created $(ZIP_NAME) (also at $(BUILD_DIR)/extension.zip)"
 
+zips:
+	$(MAKE) zip GNOME=45
+	$(MAKE) zip GNOME=49
+
+FORCE:
+
 # ── install ───────────────────────────────────────────────────────────────────
 install: all
 	@mkdir -p $(INSTALL_DIR)/schemas
 	cp $(JS_SOURCES) $(BUILD_DIR)/metadata.json $(INSTALL_DIR)/
+	cp src/compat/gnome$(GNOME).js $(INSTALL_DIR)/compat.js
 	cp $(BUILD_DIR)/schemas/gschemas.compiled $(SCHEMA_XML) $(INSTALL_DIR)/schemas/
 	cp -r $(BUILD_DIR)/locale $(INSTALL_DIR)/
 	@echo "Installed to $(INSTALL_DIR)"
