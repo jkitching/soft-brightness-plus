@@ -118,8 +118,18 @@ export class MonitorManager {
             }
             this._monitorNames = monitorNames;
 
-            // Auto-detect builtin monitor if not set
             const builtinMonitorName = this._settings.get_string('builtin-monitor');
+
+            // Older versions took monitor names from GetResources, whose
+            // display-name is the connector (e.g. "HDMI-1").
+            const renamed = result.find(([, connectorName]) => connectorName === builtinMonitorName);
+            if (renamed) {
+                this._logger.log('_on_monitors_change(): builtin monitor "' + builtinMonitorName + '" is now "' + renamed[0] + '"');
+                this._settings.set_string('builtin-monitor', renamed[0]);
+                return;
+            }
+
+            // Auto-detect builtin monitor if not set
             if ((builtinMonitorName == '' || builtinMonitorName == null) && monitorNames.length > 0) {
                 const detectedBuiltin = monitorNames[Main.layoutManager.primaryIndex];
                 this._logger.log_debug('_on_monitors_change(): auto-detecting builtin monitor: ' + detectedBuiltin);

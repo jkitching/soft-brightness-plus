@@ -1,6 +1,6 @@
 VERSION  := 55
 # Shown to users as the version (e.g.o assigns its own "version" number).
-VERSION_NAME := 27.3
+VERSION_NAME := 27.4
 UUID     := soft-brightness-plus@joelkitching.com
 DOMAIN   := soft-brightness-plus
 
