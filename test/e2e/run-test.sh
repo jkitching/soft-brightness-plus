@@ -61,7 +61,9 @@ if [ -n "${DIMMING_MODE}" ]; then
     GSETTINGS_SCHEMA_DIR="${SCHEMA_DIR}" \
         gsettings set "${SCHEMA_ID}" dimming-mode "${DIMMING_MODE}"
 fi
-# Simulate a built-in monitor saved by an old version, under its connector name.
+# Simulate a built-in monitor saved by an old version, under its connector
+# name. Wayland only: Meta-0 is the headless virtual monitor's connector.
+[ "${MODE}" = wayland ] || OLD_MONITOR_NAME=""
 if [ -n "${OLD_MONITOR_NAME}" ]; then
     GSETTINGS_SCHEMA_DIR="${SCHEMA_DIR}" gsettings set "${SCHEMA_ID}" monitors built-in
     GSETTINGS_SCHEMA_DIR="${SCHEMA_DIR}" gsettings set "${SCHEMA_ID}" builtin-monitor "${OLD_MONITOR_NAME}"
