@@ -30,11 +30,18 @@ if [ ! -f "${ZIP}" ]; then
 fi
 
 echo "Building test container image (GNOME ${GNOME_VERSION})..."
-docker build -t "${IMAGE}" \
-    --build-arg "GNOME_VERSION=${GNOME_VERSION}" \
-    ${BASE_REGISTRY:+--build-arg "BASE_REGISTRY=${BASE_REGISTRY}"} \
-    -f "${REPO_ROOT}/test/e2e/Dockerfile.fedora" \
-    "${REPO_ROOT}/test/e2e/" --quiet
+# Retried: pulling the base image fails now and then on a DNS or
+# registry hiccup.
+for attempt in 1 2 3; do
+    docker build -t "${IMAGE}" \
+        --build-arg "GNOME_VERSION=${GNOME_VERSION}" \
+        ${BASE_REGISTRY:+--build-arg "BASE_REGISTRY=${BASE_REGISTRY}"} \
+        -f "${REPO_ROOT}/test/e2e/Dockerfile.fedora" \
+        "${REPO_ROOT}/test/e2e/" --quiet && break
+    [ "${attempt}" -eq 3 ] && exit 1
+    echo "Image build failed (attempt ${attempt}), retrying in 10s..."
+    sleep 10
+done
 
 FAILED=0
 
