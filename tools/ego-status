@@ -8,7 +8,8 @@
 #   tools/ego-status --json             every upload, for scripts
 #
 # e.g.o allows one upload per set of shell versions in review: a new upload
-# with the same shell versions rejects the pending one.
+# with the same shell versions rejects the pending one. Review results
+# themselves arrive by email from e.g.o.
 
 import argparse
 import json
