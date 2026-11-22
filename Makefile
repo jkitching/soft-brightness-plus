@@ -17,7 +17,7 @@ MO_FILES := $(addprefix $(BUILD_DIR)/locale/,$(addsuffix /LC_MESSAGES/$(DOMAIN).
 # Derive VCS tag from git (falls back to "unknown")
 VCS_TAG := $(shell git describe --tags --long --always 2>/dev/null || echo unknown)
 
-.PHONY: all zip dist install clean test test-e2e test-e2e-gnome49 screenshot shexli
+.PHONY: all zip dist install clean check syntax lint hooks test test-e2e test-e2e-gnome49 screenshot shexli
 
 all: $(BUILD_DIR)/metadata.json $(BUILD_DIR)/schemas/gschemas.compiled $(MO_FILES)
 
@@ -112,3 +112,20 @@ shexli: zip
 
 clean:
 	rm -rf $(BUILD_DIR)
+
+# ── checks ────────────────────────────────────────────────────────────────────
+# Quick checks, also run by the pre-commit hook (make hooks installs it).
+syntax:
+	@for f in src/*.js src/compat/*.js; do \
+	  [ -f "$$f" ] || continue; \
+	  node --check --input-type=module < "$$f" || { echo "syntax error in $$f"; exit 1; }; \
+	done
+
+lint:
+	npx --no-install eslint src
+
+check: syntax lint test shexli
+
+hooks:
+	git config core.hooksPath .githooks
+	@echo "Installed .githooks (runs make syntax lint before each commit)"
