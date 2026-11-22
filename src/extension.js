@@ -65,7 +65,11 @@ export default class SoftBrightnessExtension extends Extension {
         });
 
         this._screenshotManager.setPreCaptureHook(() => {
-            this._cursorManager.setActive(false);
+            // Without notify=false, the change hook re-runs
+            // _on_brightness_change(), which toggles unredirection right before
+            // the capture; on GNOME 45 and 46 that gives a transparent
+            // screenshot (#59).
+            this._cursorManager.setActive(false, false);
             this._overlayManager.hideOverlays(false);
         });
 

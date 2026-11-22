@@ -121,12 +121,12 @@ export class CursorManager {
             'changed::clone-mouse', this._on_clone_mouse_change.bind(this), this);
     }
 
-    setActive(active) {
+    setActive(active, notify = true) {
         this._active = active;
-        this._update();
+        this._update(notify);
     }
 
-    _update() {
+    _update(notify = true) {
         const newCloned = !!(this._cloneMouseSetting && this._active);
         if (newCloned === this._cloned) {
             return;
@@ -141,7 +141,7 @@ export class CursorManager {
         }
         this._cloned = newCloned;
 
-        if (this._changeHookFn !== null) {
+        if (notify && this._changeHookFn !== null) {
             this._changeHookFn();
         }
     }

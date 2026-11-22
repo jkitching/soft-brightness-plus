@@ -1,6 +1,6 @@
 VERSION  := 55
 # Shown to users as the version (e.g.o assigns its own "version" number).
-VERSION_NAME := 27.6
+VERSION_NAME := 27.7
 # Which compat file goes into the zip as compat.js: 49 (GNOME 49 to 51) or
 # 45 (GNOME 45 to 48). `make zips` builds both.
 GNOME ?= 49
