@@ -7,7 +7,11 @@ MODE="${1:-wayland}"
 UUID="soft-brightness-plus@joelkitching.com"
 EXT_DIR="${HOME}/.local/share/gnome-shell/extensions/${UUID}"
 LOG="/tmp/gnome-shell-${MODE}.log"
-SETTLE=12
+# Startup: wait up to STARTUP_TIMEOUT for the extension's "Extension
+# enabled" debug line, then SETTLE more for its delayed setup (slider
+# polling, the 500 ms cursor start).
+STARTUP_TIMEOUT=60
+SETTLE=3
 
 echo "=== E2E (${MODE}) ==="
 
@@ -44,9 +48,9 @@ trap cleanup EXIT
 
 # Run GNOME Shell inside a dedicated dbus session
 # bash -s passes positional args ($1..$3) to the here-doc script
-dbus-run-session -- bash -s "${MODE}" "${UUID}" "${LOG}" "${SETTLE}" "${DIMMING_MODE:-}" "${HELPER_UUID}" "${OLD_MONITOR_NAME:-}" <<'INNER'
+dbus-run-session -- bash -s "${MODE}" "${UUID}" "${LOG}" "${SETTLE}" "${STARTUP_TIMEOUT}" "${DIMMING_MODE:-}" "${HELPER_UUID}" "${OLD_MONITOR_NAME:-}" <<'INNER'
 set -euo pipefail
-MODE="$1"; UUID="$2"; LOG="$3"; SETTLE="$4"; DIMMING_MODE="$5"; HELPER_UUID="$6"; OLD_MONITOR_NAME="$7"
+MODE="$1"; UUID="$2"; LOG="$3"; SETTLE="$4"; STARTUP_TIMEOUT="$5"; DIMMING_MODE="$6"; HELPER_UUID="$7"; OLD_MONITOR_NAME="$8"
 EXT_DIR="${HOME}/.local/share/gnome-shell/extensions/${UUID}"
 SCHEMA_DIR="${EXT_DIR}/schemas"
 SCHEMA_ID="org.gnome.shell.extensions.soft-brightness-plus"
@@ -129,7 +133,17 @@ else
 fi
 GS_PID=$!
 
-echo "  gnome-shell PID ${GS_PID}, waiting ${SETTLE}s..."
+echo "  gnome-shell PID ${GS_PID}, waiting for the extension (up to ${STARTUP_TIMEOUT}s)..."
+for _ in $(seq "${STARTUP_TIMEOUT}"); do
+    grep -q "soft-brightness-plus: Extension enabled" "${LOG}" 2>/dev/null && break
+    kill -0 "${GS_PID}" 2>/dev/null || break
+    sleep 1
+done
+if ! grep -q "soft-brightness-plus: Extension enabled" "${LOG}" 2>/dev/null; then
+    echo "  FAIL: extension not enabled within ${STARTUP_TIMEOUT}s"
+    tail -40 "${LOG}" 2>/dev/null || true
+    exit 1
+fi
 sleep "${SETTLE}"
 
 # Check 1: still alive
@@ -138,7 +152,7 @@ if ! kill -0 "${GS_PID}" 2>/dev/null; then
     tail -40 "${LOG}" 2>/dev/null || true
     exit 1
 fi
-echo "  PASS: gnome-shell alive after ${SETTLE}s"
+echo "  PASS: gnome-shell alive with the extension enabled"
 
 # Check 2: no extension errors
 if grep -qiE \
