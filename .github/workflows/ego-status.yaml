@@ -1,0 +1,73 @@
+name: e.g.o review status
+
+# Watches extensions.gnome.org for review results. One open issue labelled
+# "ego-status" holds the last seen statuses in its body; when one changes,
+# the workflow comments on that issue, which notifies the maintainer.
+
+on:
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency: ego-status
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compare with the last seen statuses
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MAINTAINER: ${{ github.repository_owner }}
+        run: |
+          tools/ego-status --json > now.json
+
+          issue=$(gh issue list --label ego-status --state open --json number --jq '.[0].number')
+          if [ -z "$issue" ]; then
+            gh label create ego-status --color ededed --force \
+              --description "Tracks extensions.gnome.org review results"
+            echo '[]' > before.json
+          else
+            gh issue view "$issue" --json body --jq .body \
+              | sed -n '/^```json$/,/^```$/p' | sed '1d;$d' > before.json
+            [ -s before.json ] || echo '[]' > before.json
+          fi
+
+          changes=$(python3 - <<'PY'
+          import json
+          before = {v['version']: v['status'] for v in json.load(open('before.json'))}
+          for v in json.load(open('now.json')):
+              old = before.get(v['version'])
+              if before and old != v['status']:
+                  name = f"{v['version_name']} ({v['version']})" if v['version_name'] else str(v['version'])
+                  what = 'uploaded' if old is None else f'{old} → {v["status"]}'
+                  print(f"- {name}, GNOME {', '.join(v['shell_versions'])}: {what}")
+          PY
+          )
+
+          {
+            echo 'Updated by the "e.g.o review status" workflow. Close it to start a new one.'
+            echo
+            echo '```'
+            tools/ego-status -n 8
+            echo '```'
+            echo
+            echo '<details><summary>Data</summary>'
+            echo
+            echo '```json'
+            cat now.json
+            echo '```'
+            echo '</details>'
+          } > body.md
+
+          if [ -z "$issue" ]; then
+            gh issue create --title "e.g.o review status" --label ego-status --body-file body.md
+          elif [ -n "$changes" ]; then
+            gh issue edit "$issue" --body-file body.md
+            printf '@%s\n\n%s\n' "$MAINTAINER" "$changes" | gh issue comment "$issue" --body-file -
+          fi
