@@ -24,6 +24,11 @@ jobs:
       - name: Run unit tests
         run: make test
 
+      - name: Lint
+        run: |
+          npm ci --no-audit --no-fund
+          make syntax lint
+
   build:
     runs-on: ubuntu-latest
     name: Build extension zip
@@ -79,3 +84,57 @@ jobs:
 
       - name: Run E2E tests
         run: GNOME_VERSION=${{ matrix.gnome }} test/e2e.sh
+
+  # Extra e2e runs:
+  # - old-monitor-name: a built-in monitor saved under its connector name
+  #   by an old version must be converted (#85).
+  # - control: extensions.gnome.org's version 27 crashes on GNOME 46, so this
+  #   run must fail; if it passes, the e2e checks have gone blind.
+  e2e-extra:
+    runs-on: ubuntu-latest
+    name: E2E ${{ matrix.name }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: old monitor name (GNOME 51)
+            gnome: 51
+            old-monitor-name: Meta-0
+          - name: control, v27 must fail (GNOME 46)
+            gnome: 46
+            control: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download extension zip
+        uses: actions/download-artifact@v4
+        with:
+          name: extension-zip
+          path: build/
+
+      - name: Use the control zip
+        if: matrix.control
+        run: cp test/e2e/fixtures/ego-v27.zip build/extension.zip
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run E2E tests
+        env:
+          GNOME_VERSION: ${{ matrix.gnome }}
+          OLD_MONITOR_NAME: ${{ matrix.old-monitor-name }}
+        run: |
+          if [ "${{ matrix.control }}" = true ]; then
+            if test/e2e.sh wayland; then
+              echo "::error::the v27 control passed; the e2e checks no longer catch its crash"
+              exit 1
+            fi
+            echo "Control failed as expected."
+          else
+            test/e2e.sh wayland
+          fi
