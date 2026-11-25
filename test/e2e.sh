@@ -49,7 +49,10 @@ run_mode() {
     local mode="$1"
     echo ""
     echo "────────────────────────────────────── ${mode} (GNOME ${GNOME_VERSION})"
-    if docker run --rm \
+    # Named so a stuck run can be found and stopped (sbp-e2e-gnome*), and
+    # killed after 20 minutes so one hang can't block the rest.
+    local name="sbp-e2e-gnome${GNOME_VERSION}-${mode}-$$"
+    if timeout --kill-after=30 1200 docker run --rm --name "${name}" \
         -e "DIMMING_MODE=${DIMMING_MODE:-}" \
         -e "OLD_MONITOR_NAME=${OLD_MONITOR_NAME:-}" \
         -v "${ZIP}:/ext.zip:ro" \
@@ -58,6 +61,7 @@ run_mode() {
         /e2e/run-test.sh "${mode}"; then
         echo "── ${mode}: PASSED"
     else
+        docker stop -t 5 "${name}" >/dev/null 2>&1 || true
         FAILED=$((FAILED + 1))
         echo "── ${mode}: FAILED"
     fi

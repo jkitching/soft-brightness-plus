@@ -94,6 +94,26 @@ inner_cleanup() {
 }
 trap inner_cleanup EXIT
 
+# Stop gnome-shell, but never wait for it forever: GNOME 45 on X11 once
+# ignored SIGTERM and hung the run for 21 hours. After 10 s, log what each
+# thread is blocked in, then SIGKILL.
+stop_shell() {
+    kill "${GS_PID}" 2>/dev/null || return 0
+    for _ in $(seq 1 100); do
+        if ! kill -0 "${GS_PID}" 2>/dev/null; then
+            wait "${GS_PID}" 2>/dev/null || true
+            return 0
+        fi
+        sleep 0.1
+    done
+    echo "  WARN: gnome-shell still running 10s after SIGTERM; threads:"
+    for t in /proc/"${GS_PID}"/task/*; do
+        echo "    $(cat "$t/comm" 2>/dev/null) $(awk '/^State/ {print $2}' "$t/status" 2>/dev/null) $(cat "$t/wchan" 2>/dev/null)"
+    done
+    kill -9 "${GS_PID}" 2>/dev/null || true
+    wait "${GS_PID}" 2>/dev/null || true
+}
+
 # Start PipeWire inside this session: org.gnome.Mutter.ScreenCast (used for
 # the pixel checks below) hands frames over via a PipeWire stream.
 # XDG_RUNTIME_DIR is already set by the container.
@@ -385,8 +405,7 @@ if grep -A8 "JS ERROR" "${LOG}" 2>/dev/null | grep -q "${UUID}"; then
 fi
 echo "  PASS: no JS exceptions after quick disable/enable"
 
-kill "${GS_PID}" 2>/dev/null || true
-wait "${GS_PID}" 2>/dev/null || true
+stop_shell
 kill "${LOGIND_PID}" 2>/dev/null || true
 kill "${WIREPLUMBER_PID}" "${PIPEWIRE_PID}" 2>/dev/null || true
 echo "  PASS: ${MODE} test complete"
