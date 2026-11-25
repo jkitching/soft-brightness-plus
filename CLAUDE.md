@@ -35,6 +35,22 @@ make test-e2e            # full matrix
 make test-e2e-gnome49    # GNOME 49 only (wayland-only)
 ```
 
+**Static checks:** `make check` runs syntax, eslint, unit tests and
+Shexli. `make hooks` installs `.githooks/pre-commit` (syntax + lint).
+
+**Running GNOME Shell safely:**
+- Never start `gnome-shell` or `mutter` directly on a machine with a
+  running desktop session. On GNOME 49+, `gnome-shell --wayland` is no
+  longer nested: it starts a full display server and takes over the
+  session. Use the Docker e2e tests, or `gnome-shell --headless
+  --virtual-monitor 1920x1080` inside `dbus-run-session`. A visible
+  nested window needs the separate `mutter-devkit` package (`--devkit`).
+- E2e images are named `sbp-e2e-gnome*`. When cleaning up, stop only
+  those containers (`docker ps -q --filter ancestor=sbp-e2e-gnome51`);
+  the Docker daemon may be running unrelated containers.
+- Don't `pgrep -f`/`pkill -f` with a pattern that also matches the
+  command line doing the matching.
+
 ## Checking Logs and Debugging
 
 **View recent GNOME Shell logs:**
@@ -86,19 +102,52 @@ git push origin v50
 
 The Release workflow fires automatically: it checks out the tagged commit, builds the zip, extracts the `### Version XX` section from README.md as release notes (fails if not found), creates the GitHub release and attaches the zip.
 
-### Uploading to extensions.gnome.org
-Uploads are done by hand on extensions.gnome.org, with an upload message
-Joel writes himself. CI has no e.g.o credentials. Only one version per set
-of shell versions can be in review at a time: a new upload auto-rejects a
-pending upload that lists exactly the same shell versions. See
-`.ego-work/PLAN.md` for the current upload sequence.
-
 ### If the build fails (e.g. missing README section)
 Fix the issue, push to master, then retrigger without deleting the tag:
 ```
 GitHub → Actions → Release → Run workflow → enter the tag (e.g. v50)
 ```
 Or via CLI: `gh workflow run release.yaml -f tag=v50`
+
+## extensions.gnome.org (e.g.o)
+
+Uploads are currently done by hand on extensions.gnome.org. The
+`ego-deploy` GitHub environment (required reviewer + e.g.o login) is kept
+for when automatic uploads return; the release workflow has no job using
+it for now. Upload messages are short plain text (the comment box
+doesn't render Markdown) saying what changed and why, with plain hyphens
+for version ranges ("45-48").
+
+**Before every upload:** `make shexli` (the analyzer e.g.o runs on
+uploads) and the e2e matrix for every listed shell version. Shexli 0.2.1
+reports EGO-M-004 for shell-version "51"; that one is a known false
+positive.
+
+**Checking review status:** `tools/ego-status` lists recent uploads from
+the public API. `tools/ego-status --pending 49,50,51` exits 1 while an
+upload for exactly those shell versions is waiting.
+
+**How e.g.o treats uploads:**
+- A new upload auto-rejects a pending one only when both list exactly the
+  same shell versions.
+- The review page diffs a new upload against the newest upload with a
+  lower e.g.o upload number that is Active or Inactive (pending and
+  rejected ones are skipped). Shell versions are ignored. See
+  `get_old_version()` in `sweettooth/review/views.py` of
+  Infrastructure/extensions-web on gitlab.gnome.org.
+
+**Two zips (45-48 and 49-51):** since e.g.o version 27.6, both are built
+from one tree (`make zips`, or `make zip GNOME=45|49`); only
+`compat.js` (copied from `src/compat/gnomeNN.js`) and `shell-version`
+differ. Upload the second zip only after the first is approved, so its
+review diff shows just those differences. One zip with both compat files
+doesn't work: Shexli follows static and dynamic imports and flags APIs
+removed in the newest listed shell version (EGO-C49-005), even behind a
+version check.
+
+Upload progress notes live in `.ego-work/`, which is local and untracked;
+on another machine, use `tools/ego-status` and the version list on the
+extension's e.g.o page instead.
 
 ## Backward Compatibility Patterns
 
