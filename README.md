@@ -231,19 +231,30 @@ gnome-extensions install --force soft-brightness-plus@joelkitching.com.v54.shell
 
 ### Requirements
 
-- [meson](http://mesonbuild.com/) v0.50.0 or later.
+- `make`, `zip`, `glib-compile-schemas` (GLib) and `msgfmt` (gettext).
+- For tests and lint: Node.js 20.6 or later; run `npm ci` once.
+- For the end-to-end tests: Docker.
+- For `make shexli`: [uv](https://docs.astral.sh/uv/).
 
 ### Running the build
 
-- Check out: `git clone https://github.com/jkitching/soft-brightness-plus`
+``` shell
+git clone https://github.com/jkitching/soft-brightness-plus
+cd soft-brightness-plus
+make zip       # builds soft-brightness-plus@joelkitching.com.vXX.shell-extension.zip
+make install   # installs into ~/.local/share/gnome-shell/extensions
+```
 
-- `cd soft-brightness-plus`
+After `make install`, log out and back in (Wayland) or restart GNOME
+Shell with Alt+F2, `r` (X11).
 
-- Run meson: `meson build`
+### Checks
 
-- To install in your your gnome shell extensions' directory (~/.local/share/gnome-shell/extensions), run ninja: `ninja -C build install`
-
-- To build the extension zip files, run: `ninja -C build extension.zip`, the extension will be found under `build/extension.zip`.
+``` shell
+make check      # syntax, eslint, unit tests and Shexli
+make test-e2e   # GNOME Shell in containers, one per supported version
+make hooks      # run syntax and lint checks before each commit
+```
 
 ## Changelog
 
