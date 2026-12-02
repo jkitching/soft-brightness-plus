@@ -119,6 +119,7 @@ export class CursorManager {
         this._cursorActor = null;
         this._cursorHider = null;
         this._cursorWatch = null;
+        this._spriteLater = 0;
 
         // Set/destroyed by _hideSystemCursor/_showSystemCursor
         this._cursorUnfocusInhibited = false;
@@ -224,6 +225,21 @@ export class CursorManager {
 
             this._updateMouseSprite();
             this._updateMousePosition();
+
+            // get_sprite() can be null until mutter has prepared the cursor,
+            // with no cursor-changed after that; retry for up to 60 frames.
+            if (!this._cursorSprite.content.texture) {
+                let frames = 60;
+                const laters = global.compositor.get_laters();
+                this._spriteLater = laters.add(Meta.LaterType.BEFORE_REDRAW, () => {
+                    this._updateMouseSprite();
+                    if (this._cursorSprite.content.texture || --frames === 0) {
+                        this._spriteLater = 0;
+                        return GLib.SOURCE_REMOVE;
+                    }
+                    return GLib.SOURCE_CONTINUE;
+                });
+            }
         }
 
         this._hideSystemCursor();
@@ -235,6 +251,11 @@ export class CursorManager {
 
             this._cursorWatch.remove();
             this._cursorWatch = null;
+
+            if (this._spriteLater) {
+                global.compositor.get_laters().remove(this._spriteLater);
+                this._spriteLater = 0;
+            }
 
             this._cursorTracker.disconnectObject(this);
 
