@@ -17,8 +17,10 @@
 // GNOME 49 to 51. The build copies this file or gnome45.js into the zip as
 // compat.js; everything that differs between the two lives here.
 
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
+import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
@@ -87,4 +89,33 @@ export function addPointerWatch(cursorTracker, fn) {
                 laters.remove(laterId);
         },
     };
+}
+
+// Texture pixels per logical pixel of a theme cursor on a stage view with
+// this scale: mutter loads Xcursor images at the scale rounded up, while
+// GNOME 51 renders SVG cursors (St.Cursor) at the exact scale.
+export function themeCursorScale(viewScale) {
+    return svgCursorTheme() ? viewScale : Math.ceil(viewScale);
+}
+
+// St.Cursor looks for icons/<theme>/cursors_scalable/<cursor>/metadata.json
+// in the data dirs, then in the shell's resources, and otherwise falls back
+// to Xcursor (gnome-shell's src/st/st-cursor.c). Cached per theme, since
+// cursor-changed fires on every frame of an animated cursor.
+let svgTheme = {name: null, svg: false};
+
+function svgCursorTheme() {
+    if (St.Cursor === undefined)
+        return false;
+
+    const name = Meta.prefs_get_cursor_theme();
+    if (name !== svgTheme.name) {
+        const path = `icons/${name}/cursors_scalable/default/metadata.json`;
+        const svg = [GLib.get_user_data_dir(), ...GLib.get_system_data_dirs()]
+            .map(dir => Gio.File.new_for_path(`${dir}/${path}`))
+            .concat(Gio.File.new_for_uri(`resource:///org/gnome/shell/cursor-theme/${path}`))
+            .some(file => file.query_exists(null));
+        svgTheme = {name, svg};
+    }
+    return svgTheme.svg;
 }

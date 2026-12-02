@@ -17,23 +17,50 @@
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
+import Meta from 'gi://Meta';
 
 import * as Compat from './compat.js';
 
-// Copied almost verbatim from ui/magnifier.js.
+// Texture pixels per logical pixel of the cursor sprite (#36). Client
+// cursors report it through get_scale(). Theme cursors are loaded at
+// compat.js's scale once mutter shows them, but stay at scale 1 when created
+// while the real cursor is hidden; pick whichever fits the cursor size.
+function spriteScale(cursorTracker, sprite) {
+    const clientScale = cursorTracker.get_scale();
+    if (clientScale !== 1)
+        return 1 / clientScale;
+
+    const [x, y] = global.get_pointer();
+    const view = global.stage.peek_stage_views().find(v =>
+        x >= v.layout.x && x < v.layout.x + v.layout.width &&
+        y >= v.layout.y && y < v.layout.y + v.layout.height);
+    const scale = Compat.themeCursorScale(view?.get_scale() ?? 1);
+    const size = Meta.prefs_get_cursor_size();
+    const width = sprite.get_width();
+    return Math.abs(width / scale - size) < Math.abs(width - size) ? scale : 1;
+}
+
+// Based on ui/magnifier.js; draws the sprite at its logical size.
 export const MouseSpriteContent = GObject.registerClass({
     Implements: [Clutter.Content],
 }, class MouseSpriteContent extends GObject.Object {
     _init() {
         super._init();
         this._texture = null;
+        this._scale = 1;
+    }
+
+    get scale() {
+        return this._scale;
     }
 
     vfunc_get_preferred_size() {
         if (!this._texture)
             return [false, 0, 0];
 
-        return [true, this._texture.get_width(), this._texture.get_height()];
+        return [true,
+            this._texture.get_width() / this._scale,
+            this._texture.get_height() / this._scale];
     }
 
     vfunc_paint_content(actor, node, _paintContext) {
@@ -53,17 +80,17 @@ export const MouseSpriteContent = GObject.registerClass({
         return this._texture;
     }
 
-    set texture(coglTexture) {
-        if (this._texture === coglTexture)
+    setSprite(coglTexture, scale) {
+        if (this._texture === coglTexture && this._scale === scale)
             return;
 
-        let oldTexture = this._texture;
+        const resized = !this._texture || !coglTexture || this._scale !== scale ||
+            this._texture.get_width() !== coglTexture.get_width() ||
+            this._texture.get_height() !== coglTexture.get_height();
         this._texture = coglTexture;
+        this._scale = scale;
         this.invalidate();
-
-        if (!oldTexture || !coglTexture ||
-            oldTexture.get_width() !== coglTexture.get_width() ||
-            oldTexture.get_height() !== coglTexture.get_height())
+        if (resized)
             this.invalidate_size();
     }
 });
@@ -234,16 +261,18 @@ export class CursorManager {
     _updateMouseSprite() {
         const sprite = this._cursorTracker.get_sprite();
         if (sprite) {
-            this._cursorSprite.content.texture = sprite;
+            this._cursorSprite.content.setSprite(sprite, spriteScale(this._cursorTracker, sprite));
             this._cursorSprite.show();
         } else {
             this._cursorSprite.hide();
         }
 
+        // The hotspot is in texture pixels too.
+        const scale = this._cursorSprite.content.scale;
         const [xHot, yHot] = this._cursorTracker.get_hot();
         this._cursorSprite.set({
-            translation_x: -xHot,
-            translation_y: -yHot,
+            translation_x: -xHot / scale,
+            translation_y: -yHot / scale,
         });
     }
 

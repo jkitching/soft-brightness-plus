@@ -95,3 +95,9 @@ export class CursorHider {
 export function addPointerWatch(_cursorTracker, fn) {
     return PointerWatcher.getPointerWatcher().addWatch(1000 / 60, fn);
 }
+
+// Texture pixels per logical pixel of a theme cursor on a stage view with
+// this scale: mutter loads Xcursor images at the scale rounded up.
+export function themeCursorScale(viewScale) {
+    return Math.ceil(viewScale);
+}
