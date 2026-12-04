@@ -43,13 +43,16 @@ export function enableUnredirect() {
     global.compositor.enable_unredirect();
 }
 
-// Backlight brightness from 0 to 1.
+// Backlight brightness from 0 to 1, or null when there is no backlight
+// (globalScale is null when no monitor has one).
 export function getBacklight() {
-    return Main.brightnessManager.globalScale.value;
+    return Main.brightnessManager.globalScale?.value ?? null;
 }
 
 export function setBacklight(value) {
-    Main.brightnessManager.globalScale.value = value;
+    const scale = Main.brightnessManager.globalScale;
+    if (scale)
+        scale.value = value;
 }
 
 // Shows the brightness OSD with a level from 0 to 1 on every monitor.

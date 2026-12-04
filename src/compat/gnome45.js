@@ -61,15 +61,21 @@ function brightnessProxy() {
 }
 
 // Backlight brightness from 0 to 1, or null when there is no backlight.
-export function getBacklight() {
+// Brightness is -1 without a backlight and null until gnome-settings-daemon
+// owns the name.
+function backlightPercent() {
     const percent = brightnessProxy()?.Brightness;
-    return percent >= 0 ? percent / 100 : null;
+    return typeof percent === 'number' && percent >= 0 ? percent : null;
+}
+
+export function getBacklight() {
+    const percent = backlightPercent();
+    return percent !== null ? percent / 100 : null;
 }
 
 export function setBacklight(value) {
-    const proxy = brightnessProxy();
-    if (proxy?.Brightness >= 0)
-        proxy.Brightness = Math.round(value * 100);
+    if (backlightPercent() !== null)
+        brightnessProxy().Brightness = Math.round(value * 100);
 }
 
 // Shows the brightness OSD with a level from 0 to 1 on every monitor
