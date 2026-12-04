@@ -52,6 +52,12 @@ export function setBacklight(value) {
     Main.brightnessManager.globalScale.value = value;
 }
 
+// Shows the brightness OSD with a level from 0 to 1 on every monitor.
+export function showBrightnessOsd(level) {
+    const icon = new Gio.ThemedIcon({name: 'display-brightness-symbolic'});
+    Main.osdWindowManager.showAll(icon, null, level, 1);
+}
+
 // Hides the system cursor while the extension draws its own.
 export class CursorHider {
     constructor(cursorTracker) {

@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import Adw from 'gi://Adw';
+import Gdk from 'gi://Gdk';
 import GObject from 'gi://GObject';
 import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk';
@@ -218,6 +219,17 @@ const PreferencesPage = GObject.registerClass(class PreferencesPage extends Adw.
         }
 
         {
+            const group = new Adw.PreferencesGroup({
+                title: _('Keyboard shortcuts'),
+                description: _('Adjust the overlay brightness while it is controlled independently.'),
+            });
+            this._settings.bind('use-backlight', group, 'sensitive', Gio.SettingsBindFlags.INVERT_BOOLEAN);
+            group.add(new ShortcutRow(this._settings, 'brightness-up', _('Increase brightness')));
+            group.add(new ShortcutRow(this._settings, 'brightness-down', _('Decrease brightness')));
+            this.add(group);
+        }
+
+        {
             const group = new Adw.PreferencesGroup();
 
             const copyright1 = new Gtk.Label({
@@ -293,3 +305,82 @@ const PreferencesPage = GObject.registerClass(class PreferencesPage extends Adw.
         });
     }
 });
+
+// Shows the shortcut stored in a string-array key; activating the row records
+// a new one.
+const ShortcutRow = GObject.registerClass(class ShortcutRow extends Adw.ActionRow {
+    constructor(settings, key, title) {
+        super({title, activatable: true});
+        this._settings = settings;
+        this._key = key;
+
+        const label = new Gtk.ShortcutLabel({
+            disabled_text: _('Disabled'),
+            valign: Gtk.Align.CENTER,
+        });
+        const reset = new Gtk.Button({
+            icon_name: 'edit-undo-symbolic',
+            tooltip_text: _('Reset'),
+            valign: Gtk.Align.CENTER,
+        });
+        reset.add_css_class('flat');
+        reset.connect('clicked', () => settings.reset(key));
+        this.add_suffix(label);
+        this.add_suffix(reset);
+
+        const sync = () => {
+            label.accelerator = settings.get_strv(key)[0] ?? '';
+            reset.sensitive = settings.get_user_value(key) !== null;
+        };
+        const changedId = settings.connect(`changed::${key}`, sync);
+        this.connect('destroy', () => settings.disconnect(changedId));
+        sync();
+
+        this.connect('activated', () => this._record());
+    }
+
+    _record() {
+        const box = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL});
+        box.append(new Adw.HeaderBar());
+        box.append(new Adw.StatusPage({
+            title: _('Press a key combination'),
+            description: _('Backspace disables the shortcut; Escape cancels.'),
+            icon_name: 'preferences-desktop-keyboard-shortcuts-symbolic',
+            vexpand: true,
+        }));
+        const dialog = new Adw.Window({
+            title: this.title,
+            modal: true,
+            transient_for: this.get_root(),
+            default_width: 440,
+            content: box,
+        });
+
+        const controller = new Gtk.EventControllerKey({
+            propagation_phase: Gtk.PropagationPhase.CAPTURE,
+        });
+        controller.connect('key-pressed', (_controller, keyval, _keycode, state) => {
+            const mods = state & Gtk.accelerator_get_default_mod_mask();
+            keyval = Gdk.keyval_to_lower(keyval);
+            if (!mods && keyval === Gdk.KEY_Escape) {
+                dialog.close();
+            } else if (!mods && keyval === Gdk.KEY_BackSpace) {
+                this._settings.set_strv(this._key, []);
+                dialog.close();
+            } else if (Gtk.accelerator_valid(keyval, mods) && (mods || isStandaloneKey(keyval))) {
+                // Without a modifier, only keys that don't type text.
+                this._settings.set_strv(this._key, [Gtk.accelerator_name(keyval, mods)]);
+                dialog.close();
+            }
+            return Gdk.EVENT_STOP;
+        });
+        dialog.add_controller(controller);
+        dialog.present();
+    }
+});
+
+// Function keys and XF86 keys (brightness, media).
+function isStandaloneKey(keyval) {
+    return (keyval >= Gdk.KEY_F1 && keyval <= Gdk.KEY_F35) ||
+        (keyval >= 0x1008ff00 && keyval <= 0x1008ffff);
+}

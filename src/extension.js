@@ -15,6 +15,9 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
+
 import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
@@ -26,6 +29,9 @@ import {IndicatorManager} from './indicator.js';
 import {MonitorManager} from './monitor.js';
 import {OverlayManager} from './overlay.js';
 import {ScreenshotManager} from './screenshot.js';
+
+// Keyboard shortcuts move the brightness in 5% steps.
+const BRIGHTNESS_STEPS = 20;
 
 export default class SoftBrightnessExtension extends Extension {
     constructor(...args) {
@@ -39,6 +45,7 @@ export default class SoftBrightnessExtension extends Extension {
         this._cursorManager = null;
         this._indicatorManager = null;
         this._screenshotManager = null;
+        this._keybindingsAdded = false;
     }
 
     // Base functionality: set-up and tear down logger, settings and debug setting monitoring
@@ -86,6 +93,9 @@ export default class SoftBrightnessExtension extends Extension {
 
         this._enableSettingsMonitoring();
 
+        Main.sessionMode.connectObject('updated', () => this._syncKeybindings(), this);
+        this._syncKeybindings();
+
         this._logger.log_debug('Extension enabled');
     }
 
@@ -101,6 +111,9 @@ export default class SoftBrightnessExtension extends Extension {
         this._screenshotManager.disable();
 
         this._disableSettingsMonitoring();
+
+        Main.sessionMode.disconnectObject(this);
+        this._removeKeybindings();
 
         this._logger.log_debug('Extension disabled');
 
@@ -127,7 +140,10 @@ export default class SoftBrightnessExtension extends Extension {
             'changed::current-brightness', () => this._on_brightness_change(false),
             'changed::monitors', () => this._on_brightness_change(true),
             'changed::builtin-monitor', () => this._on_brightness_change(true),
-            'changed::use-backlight', () => this._on_brightness_change(true),
+            'changed::use-backlight', () => {
+                this._syncKeybindings();
+                this._on_brightness_change(true);
+            },
             'changed::prevent-unredirect', () => this._on_brightness_change(true),
             'changed::debug', () => this._on_debug_change(),
             this);
@@ -136,6 +152,45 @@ export default class SoftBrightnessExtension extends Extension {
     _disableSettingsMonitoring() {
         this._logger.log_debug('_disableSettingsMonitoring()');
         this._settings.disconnectObject(this);
+    }
+
+    // The shortcuts adjust the overlay brightness, so they are only added
+    // while it is controlled independently (use-backlight off). They are
+    // removed while the screen is locked and added back on unlock.
+    _syncKeybindings() {
+        if (Main.sessionMode.isLocked || this._settings.get_boolean('use-backlight')) {
+            this._removeKeybindings();
+            return;
+        }
+        if (this._keybindingsAdded)
+            return;
+
+        const add = (name, steps) => Main.wm.addKeybinding(name, this._settings,
+            Meta.KeyBindingFlags.NONE,
+            Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW | Shell.ActionMode.POPUP,
+            () => this._adjustBrightness(steps / BRIGHTNESS_STEPS));
+        add('brightness-up', 1);
+        add('brightness-down', -1);
+        this._keybindingsAdded = true;
+    }
+
+    _removeKeybindings() {
+        if (!this._keybindingsAdded)
+            return;
+        Main.wm.removeKeybinding('brightness-up');
+        Main.wm.removeKeybinding('brightness-down');
+        this._keybindingsAdded = false;
+    }
+
+    // Moves by one step and rounds to a multiple of the step, within
+    // [min-brightness, 1].
+    _adjustBrightness(delta) {
+        const current = this._getBrightnessLevel();
+        const stepped = Math.round((current + delta) * BRIGHTNESS_STEPS) / BRIGHTNESS_STEPS;
+        const value = Math.max(this._settings.get_double('min-brightness'), Math.min(1, stepped));
+        this._logger.log_debug(`_adjustBrightness(${delta}): ${current} -> ${value}`);
+        this._storeBrightnessLevel(value);
+        Compat.showBrightnessOsd(value);
     }
 
     _on_brightness_change(force) {

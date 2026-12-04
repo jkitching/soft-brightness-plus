@@ -60,6 +60,16 @@
       or there may be multiple cursors shown on the screen.
       </description>
     </key>
+    <key name="brightness-up" type="as">
+      <default>['&lt;Control&gt;XF86MonBrightnessUp']</default>
+      <summary>Keyboard shortcut: increase brightness.</summary>
+      <description>Increases the overlay brightness by 5% while use-backlight is off. An empty list disables it.</description>
+    </key>
+    <key name="brightness-down" type="as">
+      <default>['&lt;Control&gt;XF86MonBrightnessDown']</default>
+      <summary>Keyboard shortcut: decrease brightness.</summary>
+      <description>Decreases the overlay brightness by 5% while use-backlight is off. An empty list disables it.</description>
+    </key>
     <key name="debug" type="b">
       <default>false</default>
       <summary>Debugging.</summary>
