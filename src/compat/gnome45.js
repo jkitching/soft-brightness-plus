@@ -18,7 +18,6 @@
 // compat.js; everything that differs between the two lives here.
 
 import Clutter from 'gi://Clutter';
-import Gio from 'gi://Gio';
 import Meta from 'gi://Meta';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -80,8 +79,7 @@ export function setBacklight(value) {
 
 // Shows the brightness OSD with a level from 0 to 1 on every monitor
 // (monitor index -1).
-export function showBrightnessOsd(level) {
-    const icon = new Gio.ThemedIcon({name: 'display-brightness-symbolic'});
+export function showBrightnessOsd(icon, level) {
     Main.osdWindowManager.show(-1, icon, null, level, 1);
 }
 

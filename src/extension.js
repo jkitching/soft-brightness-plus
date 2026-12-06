@@ -15,8 +15,10 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import Gio from 'gi://Gio';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
+import St from 'gi://St';
 
 import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -46,6 +48,8 @@ export default class SoftBrightnessExtension extends Extension {
         this._indicatorManager = null;
         this._screenshotManager = null;
         this._keybindingsAdded = false;
+        this._osdIcon = null;
+        this._tintedOsdIcons = new Set();
     }
 
     // Base functionality: set-up and tear down logger, settings and debug setting monitoring
@@ -114,6 +118,7 @@ export default class SoftBrightnessExtension extends Extension {
 
         Main.sessionMode.disconnectObject(this);
         this._removeKeybindings();
+        this._untintOsdIcons();
 
         this._logger.log_debug('Extension disabled');
 
@@ -190,7 +195,48 @@ export default class SoftBrightnessExtension extends Extension {
         const value = Math.max(this._settings.get_double('min-brightness'), Math.min(1, stepped));
         this._logger.log_debug(`_adjustBrightness(${delta}): ${current} -> ${value}`);
         this._storeBrightnessLevel(value);
-        Compat.showBrightnessOsd(value);
+        this._showOsd(value);
+    }
+
+    // Shows GNOME's brightness OSD with the icon tinted like the overlay
+    // slider in Quick Settings, so it isn't mistaken for the backlight OSD.
+    // GNOME has no API to style the OSD, so this styles the icon of each OSD
+    // window and clears it as soon as the window shows a different icon.
+    _showOsd(level) {
+        // With fallbacks, this never equals GNOME's own brightness icon, so
+        // St.Icon notifies gicon when one replaces the other.
+        this._osdIcon ??= new Gio.ThemedIcon({
+            name: 'display-brightness-symbolic',
+            use_default_fallbacks: true,
+        });
+        Compat.showBrightnessOsd(this._osdIcon, level);
+        for (const osdWindow of Main.osdWindowManager._osdWindows ?? []) {
+            const icon = osdWindow?._icon;
+            if (!(icon instanceof St.Icon) || this._tintedOsdIcons.has(icon))
+                continue;
+            this._tintedOsdIcons.add(icon);
+            icon.connectObject(
+                'notify::gicon', () => this._tintOsdIcon(icon),
+                'destroy', () => this._tintedOsdIcons.delete(icon),
+                this);
+            this._tintOsdIcon(icon);
+        }
+    }
+
+    _tintOsdIcon(icon) {
+        // In GS 47, St gained the system accent colour.
+        const color = St.Settings.get().accent_color !== undefined
+            ? '-st-accent-color' : '#3584e4';
+        icon.style = icon.gicon?.equal(this._osdIcon) ? `color: ${color};` : null;
+    }
+
+    _untintOsdIcons() {
+        for (const icon of this._tintedOsdIcons) {
+            icon.disconnectObject(this);
+            icon.style = null;
+        }
+        this._tintedOsdIcons.clear();
+        this._osdIcon = null;
     }
 
     _on_brightness_change(force) {

@@ -56,8 +56,7 @@ export function setBacklight(value) {
 }
 
 // Shows the brightness OSD with a level from 0 to 1 on every monitor.
-export function showBrightnessOsd(level) {
-    const icon = new Gio.ThemedIcon({name: 'display-brightness-symbolic'});
+export function showBrightnessOsd(icon, level) {
     Main.osdWindowManager.showAll(icon, null, level, 1);
 }
 
