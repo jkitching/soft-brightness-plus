@@ -17,7 +17,7 @@ MO_FILES := $(addprefix $(BUILD_DIR)/locale/,$(addsuffix /LC_MESSAGES/$(DOMAIN).
 # Derive VCS tag from git (falls back to "unknown")
 VCS_TAG := $(shell git describe --tags --long --always 2>/dev/null || echo unknown)
 
-.PHONY: all zip dist install clean check syntax lint hooks test test-e2e test-e2e-gnome49 screenshot shexli
+.PHONY: all zip dist install clean check syntax lint hooks test test-e2e test-e2e-gnome49 screenshot screenshot-ego shexli
 
 all: $(BUILD_DIR)/metadata.json $(BUILD_DIR)/schemas/gschemas.compiled $(MO_FILES)
 
@@ -95,6 +95,11 @@ test-e2e-gnome49: zip
 # ── screenshot (container) ────────────────────────────────────────────────────
 screenshot: zip
 	test/screenshots.sh
+
+# extensions.gnome.org screenshot (GNOME 51 e2e image); needs a GNOME 49+
+# zip with the keyboard shortcuts (ZIP=... to use another).
+screenshot-ego:
+	test/screenshots-ego.sh
 
 # ── clean ─────────────────────────────────────────────────────────────────────
 # ── shexli (the checker e.g.o runs on uploads) ───────────────────────────────
