@@ -376,6 +376,47 @@ if [ "${PIXEL_CHECKS}" = "true" ]; then
     echo "  PASS: screen is dimmed again after the screenshot"
 fi
 
+# Check: the keyboard shortcuts step the brightness and show the OSD with
+# a tinted icon, and the OSD switches cleanly to and from GNOME's own
+# brightness OSD (icon colour and bar level follow whichever showed last).
+# Skipped for builds without the shortcuts.
+probe() {
+    rm -f /tmp/sbp-probe.out
+    echo "$1" > /tmp/sbp-probe-cmd && mv /tmp/sbp-probe-cmd /tmp/sbp-probe-trigger
+    for _ in $(seq 1 40); do
+        [ -s /tmp/sbp-probe.out ] && break
+        sleep 0.25
+    done
+    cat /tmp/sbp-probe.out 2>/dev/null || echo "timeout"
+}
+osd_fail() {
+    echo "  FAIL: $1"
+    kill "${GS_PID}" 2>/dev/null || true
+    exit 1
+}
+brightness() {
+    GSETTINGS_SCHEMA_DIR="${SCHEMA_DIR}" gsettings get "${SCHEMA_ID}" current-brightness
+}
+if GSETTINGS_SCHEMA_DIR="${SCHEMA_DIR}" gsettings list-keys "${SCHEMA_ID}" | grep -qx brightness-up; then
+    GSETTINGS_SCHEMA_DIR="${SCHEMA_DIR}" gsettings set "${SCHEMA_ID}" current-brightness 0.85
+    sleep 1
+    read -r OURS_FG LEVEL VISIBLE <<< "$(probe key-down)"
+    echo "  OSD: shortcut -> icon ${OURS_FG} level ${LEVEL} visible ${VISIBLE}, brightness $(brightness)"
+    awk "BEGIN { exit !($(brightness) > 0.799 && $(brightness) < 0.801) }" || osd_fail "Ctrl+BrightnessDown did not step 0.85 to 0.8"
+    [ "${LEVEL}" = "0.8" ] && [ "${VISIBLE}" = "true" ] || osd_fail "OSD not shown at 0.8 after the shortcut"
+    read -r GNOME_FG LEVEL VISIBLE <<< "$(probe 'gnome-osd 0.3')"
+    echo "  OSD: GNOME's -> icon ${GNOME_FG} level ${LEVEL} visible ${VISIBLE}"
+    [ "${LEVEL}" = "0.3" ] || osd_fail "GNOME's OSD did not show its own level"
+    [ "${GNOME_FG}" != "${OURS_FG}" ] || osd_fail "same icon colour on our OSD and GNOME's (ours not tinted, or the tint stayed)"
+    read -r FG LEVEL VISIBLE <<< "$(probe key-down)"
+    echo "  OSD: shortcut again -> icon ${FG} level ${LEVEL} visible ${VISIBLE}"
+    [ "${LEVEL}" = "0.75" ] || osd_fail "OSD level ${LEVEL} after GNOME's OSD, expected the overlay's 0.75"
+    [ "${FG}" = "${OURS_FG}" ] || osd_fail "icon not tinted again after GNOME's OSD"
+    echo "  PASS: shortcuts step the brightness; OSD tint and level follow the OSD shown last"
+else
+    echo "  INFO: no keyboard shortcuts in this build, skipping the OSD checks"
+fi
+
 # Check: no JS exception from the extension while dimmed (cursor cloning
 # starts with the dimming). A JS ERROR line is followed by its stack, so
 # look for the extension's files in the lines after it.
