@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: soft-brightness-plus\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 14:13-0700\n"
+"POT-Creation-Date: 2026-12-07 21:03-0700\n"
 "PO-Revision-Date: 2020-10-30 14:00+0330\n"
 "Last-Translator: Mahdi Hosseinzadeh\n"
 "Language-Team: \n"
@@ -112,7 +112,7 @@ msgstr ""
 
 #: src/prefs.js:247
 msgid ""
-"Copyright © 2022-2024 Joel Kitching (<a href=\"https://github.com/"
+"Copyright © 2022-2026 Joel Kitching (<a href=\"https://github.com/"
 "jkitching\">jkitching</a> on GitHub)"
 msgstr ""
 

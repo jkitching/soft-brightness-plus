@@ -1,6 +1,6 @@
 // soft-brightness-plus - Control the display's brightness via an alpha channel.
 // Copyright (C) 2019-2022 Philippe Troin (F-i-f on Github)
-// Copyright (C) 2023 Joel Kitching (jkitching on Github)
+// Copyright (C) 2023-2026 Joel Kitching (jkitching on Github)
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -244,7 +244,7 @@ const PreferencesPage = GObject.registerClass(class PreferencesPage extends Adw.
             const copyright2 = new Gtk.Label({
                 use_markup: true,
                 label: '<span size="small">' +
-                    _('Copyright © 2022-2024 Joel Kitching (<a href="https://github.com/jkitching">jkitching</a> on GitHub)') +
+                    _('Copyright © 2022-2026 Joel Kitching (<a href="https://github.com/jkitching">jkitching</a> on GitHub)') +
                     '</span>',
                 hexpand: true,
                 halign: Gtk.Align.CENTER,
