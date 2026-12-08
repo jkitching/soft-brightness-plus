@@ -22,7 +22,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 const UUID = 'soft-brightness-plus@joelkitching.com';
 const OUT = '/out';
 // Logical height of the preferences window in the README image.
-const PREFS_HEIGHT = 1180;
+const PREFS_HEIGHT = 1080;
 
 const sleep = ms => new Promise(resolve => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
     resolve();

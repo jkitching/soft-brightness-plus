@@ -7,6 +7,11 @@ for GNOME 49-51. Earlier GitHub releases were numbered v1 to v54;
 extensions.gnome.org showed 27.1 to 27.9 for the reviewed builds in
 between.
 
+### Unreleased
+
+- Preferences: plain-language subtitles for the full-screen options
+  and the cursor setting, and no colons after the row titles.
+
 ### 2026.12.0
 #### December 7, 2026
 

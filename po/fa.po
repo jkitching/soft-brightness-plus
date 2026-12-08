@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: soft-brightness-plus\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 21:03-0700\n"
+"POT-Creation-Date: 2026-12-07 21:12-0700\n"
 "PO-Revision-Date: 2020-10-30 14:00+0330\n"
 "Last-Translator: Mahdi Hosseinzadeh\n"
 "Language-Team: \n"
@@ -51,84 +51,106 @@ msgid "External"
 msgstr "خارجی"
 
 #: src/prefs.js:94
-msgid "Monitor(s):"
-msgstr "صفحه نمایش:"
+msgid "Monitor(s)"
+msgstr "صفحه نمایش"
 
 #: src/prefs.js:107
-msgid "Built-in monitor:"
-msgstr "صفحه نمایش اصلی:"
+msgid "Built-in monitor"
+msgstr "صفحه نمایش اصلی"
 
 #: src/prefs.js:127
-msgid "Full-screen behavior:"
-msgstr "عملکرد در نمای تمام‌صفحه:"
+msgid "Full-screen behavior"
+msgstr "عملکرد در نمای تمام‌صفحه"
+
+#: src/prefs.js:128
+msgid "Whether full-screen windows, such as games and videos, are dimmed."
+msgstr ""
 
 #: src/prefs.js:135
 msgid "Do not enforce brightness in full-screen"
 msgstr "عدم اجرا در نمای تمام‌صفحه"
 
-#: src/prefs.js:146
+#: src/prefs.js:136
+msgid "Full-screen windows bypass the shell, which can help if they stutter."
+msgstr ""
+
+#: src/prefs.js:147
 msgid "Brightness enforced in full-screen"
 msgstr "اجرا در نمای تمام‌صفحه"
 
-#: src/prefs.js:158
+#: src/prefs.js:148
+msgid "Full-screen windows stay dimmed, and tear-free, below 100% brightness."
+msgstr ""
+
+#: src/prefs.js:160
 msgid "Brightness enforced in full-screen, always tear-free"
 msgstr "اجرا در نمای تمام‌صفحه، بدون تکه‌تکه شدن تصویر"
 
-#: src/prefs.js:192
-msgid "Minimum brightness (0..1):"
-msgstr "حداقل روشنایی (از ۰ تا ۱):"
+#: src/prefs.js:161
+msgid "Full-screen windows are also kept tear-free at 100%."
+msgstr ""
 
-#: src/prefs.js:205
-msgid "Mouse cursor brightness control:"
-msgstr "کنترل روشنایی نشانگر ماوس:"
+#: src/prefs.js:195
+msgid "Minimum brightness (0..1)"
+msgstr "حداقل روشنایی (از ۰ تا ۱)"
 
-#: src/prefs.js:212
-msgid "Debug:"
-msgstr "حالت اشکال‌زدایی:"
+#: src/prefs.js:208
+msgid "Mouse cursor brightness control"
+msgstr "کنترل روشنایی نشانگر ماوس"
 
-#: src/prefs.js:223
+#: src/prefs.js:209
+msgid ""
+"Dim the cursor with the screen. Turn it off if the cursor lags or shows the "
+"wrong shape."
+msgstr ""
+
+#: src/prefs.js:215
+msgid "Debug"
+msgstr "حالت اشکال‌زدایی"
+
+#: src/prefs.js:226
 msgid "Keyboard shortcuts"
 msgstr ""
 
-#: src/prefs.js:224
+#: src/prefs.js:227
 msgid "Adjust the overlay brightness while it is controlled independently."
 msgstr ""
 
-#: src/prefs.js:227
+#: src/prefs.js:230
 #, fuzzy
 msgid "Increase brightness"
 msgstr "حداقل روشنایی."
 
-#: src/prefs.js:228
+#: src/prefs.js:231
 #, fuzzy
 msgid "Decrease brightness"
 msgstr "میزان روشنایی فعلی."
 
-#: src/prefs.js:238
+#: src/prefs.js:241
 msgid ""
 "Copyright © 2019-2022 Philippe Troin (<a href=\"https://github.com/F-i-f\">F-"
 "i-f</a> on GitHub)"
 msgstr ""
 
-#: src/prefs.js:247
+#: src/prefs.js:250
 msgid ""
 "Copyright © 2022-2026 Joel Kitching (<a href=\"https://github.com/"
 "jkitching\">jkitching</a> on GitHub)"
 msgstr ""
 
-#: src/prefs.js:318
+#: src/prefs.js:321
 msgid "Disabled"
 msgstr ""
 
-#: src/prefs.js:323
+#: src/prefs.js:326
 msgid "Reset"
 msgstr ""
 
-#: src/prefs.js:346
+#: src/prefs.js:349
 msgid "Press a key combination"
 msgstr ""
 
-#: src/prefs.js:347
+#: src/prefs.js:350
 msgid "Backspace disables the shortcut; Escape cancels."
 msgstr ""
 

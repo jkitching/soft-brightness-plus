@@ -91,7 +91,7 @@ const PreferencesPage = GObject.registerClass(class PreferencesPage extends Adw.
             monitorsModel.append(_('Built-in'));
             monitorsModel.append(_('External'));
             this.monitors_control = new Adw.ComboRow({
-                title: _('Monitor(s):'),
+                title: _('Monitor(s)'),
                 subtitle: this._getDescription('monitors'),
                 model: monitorsModel,
             });
@@ -104,7 +104,7 @@ const PreferencesPage = GObject.registerClass(class PreferencesPage extends Adw.
             group.add(this.monitors_control);
 
             this.builtinMonitorControl = new Adw.ComboRow({
-                title: _('Built-in monitor:'),
+                title: _('Built-in monitor'),
                 subtitle: this._getDescription('builtin-monitor'),
             });
             Utils.newDisplayConfig((function(proxy, error) {
@@ -124,8 +124,8 @@ const PreferencesPage = GObject.registerClass(class PreferencesPage extends Adw.
 
         {
             const group = new Adw.PreferencesGroup({
-                title: _('Full-screen behavior:'),
-                description: this._getDescription('prevent-unredirect'),
+                title: _('Full-screen behavior'),
+                description: _('Whether full-screen windows, such as games and videos, are dimmed.'),
             });
             const selected = this._settings.get_enum('prevent-unredirect');
 
@@ -133,6 +133,7 @@ const PreferencesPage = GObject.registerClass(class PreferencesPage extends Adw.
 
             row = new Adw.ActionRow({
                 title: _('Do not enforce brightness in full-screen'),
+                subtitle: _('Full-screen windows bypass the shell, which can help if they stutter.'),
             });
             const option0 = new Gtk.CheckButton();
             if (selected == 0) {
@@ -144,6 +145,7 @@ const PreferencesPage = GObject.registerClass(class PreferencesPage extends Adw.
 
             row = new Adw.ActionRow({
                 title: _('Brightness enforced in full-screen'),
+                subtitle: _('Full-screen windows stay dimmed, and tear-free, below 100% brightness.'),
             });
             const option1 = new Gtk.CheckButton();
             if (selected == 1) {
@@ -156,6 +158,7 @@ const PreferencesPage = GObject.registerClass(class PreferencesPage extends Adw.
 
             row = new Adw.ActionRow({
                 title: _('Brightness enforced in full-screen, always tear-free'),
+                subtitle: _('Full-screen windows are also kept tear-free at 100%.'),
             });
             const option2 = new Gtk.CheckButton();
             if (selected == 2) {
@@ -189,7 +192,7 @@ const PreferencesPage = GObject.registerClass(class PreferencesPage extends Adw.
             const group = new Adw.PreferencesGroup();
 
             this.min_brightness_control = new Adw.SpinRow({
-                title: _('Minimum brightness (0..1):'),
+                title: _('Minimum brightness (0..1)'),
                 subtitle: this._getDescription('min-brightness'),
                 digits: 2,
                 adjustment: new Gtk.Adjustment({
@@ -202,14 +205,14 @@ const PreferencesPage = GObject.registerClass(class PreferencesPage extends Adw.
             group.add(this.min_brightness_control);
 
             this.clone_mouse_control = new Adw.SwitchRow({
-                title: _('Mouse cursor brightness control:'),
-                subtitle: this._getDescription('clone-mouse'),
+                title: _('Mouse cursor brightness control'),
+                subtitle: _('Dim the cursor with the screen. Turn it off if the cursor lags or shows the wrong shape.'),
             });
             this._settings.bind('clone-mouse', this.clone_mouse_control, 'active', Gio.SettingsBindFlags.DEFAULT);
             group.add(this.clone_mouse_control);
 
             this.debug_control = new Adw.SwitchRow({
-                title: _('Debug:'),
+                title: _('Debug'),
                 subtitle: this._getDescription('debug'),
             });
             this._settings.bind('debug', this.debug_control, 'active', Gio.SettingsBindFlags.DEFAULT);
