@@ -57,10 +57,14 @@ $(BUILD_DIR)/locale/%/LC_MESSAGES/$(DOMAIN).mo: po/%.po
 
 # Regenerates the template from the sources and merges it into each .po
 # (new strings stay untranslated until a translator fills them in).
+# The schema's summaries and descriptions are translated too (prefs shows
+# them); xgettext reads those with its own gschema rules.
 pot:
 	xgettext --from-code=UTF-8 --language=JavaScript --keyword=_ \
 	  --package-name=$(DOMAIN) --add-comments=Translators \
-	  -o $(POT) $(shell cat po/POTFILES)
+	  -o $(POT) $(filter %.js,$(shell cat po/POTFILES))
+	xgettext --from-code=UTF-8 --join-existing -o $(POT) \
+	  $(filter %.xml,$(shell cat po/POTFILES))
 	@for lang in $(LINGUAS); do \
 	  msgmerge --quiet --update --backup=none po/$$lang.po $(POT) && echo "  merged po/$$lang.po"; \
 	done

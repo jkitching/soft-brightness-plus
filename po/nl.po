@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: soft-brightness-plus\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2022-03-02 08:06-0800\n"
+"POT-Creation-Date: 2026-12-04 14:13-0700\n"
 "PO-Revision-Date: 2022-03-02 08:07-0800\n"
 "Last-Translator: Heimen Stoffels <vistausss@fastmail.com>\n"
 "Language-Team: \n"
@@ -18,39 +18,47 @@ msgstr ""
 "X-Generator: Poedit 3.0\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/prefs.js:51
+#: src/indicator.js:35
+msgid "Overlay Brightness"
+msgstr ""
+
+#: src/prefs.js:49
 msgid "Soft Brightness Plus"
 msgstr "Zachte helderheid"
 
-#: src/prefs.js:61
+#: src/prefs.js:58
 msgid "Version"
 msgstr "Versie"
 
+#: src/prefs.js:82
+msgid "Control overlay brightness independently"
+msgstr ""
+
 #: src/prefs.js:83
-msgid "Use backlight control:"
-msgstr "Achtergrondverlichtingsregeling gebruiken:"
+msgid "Show a separate slider in the quick settings menu."
+msgstr ""
+
+#: src/prefs.js:90
+msgid "All"
+msgstr "Alle"
+
+#: src/prefs.js:91
+msgid "Built-in"
+msgstr "Ingebouwd"
+
+#: src/prefs.js:92
+msgid "External"
+msgstr "Extern"
 
 #: src/prefs.js:94
 msgid "Monitor(s):"
 msgstr "Beeldscherm(en):"
 
-#: src/prefs.js:98
-msgid "All"
-msgstr "Alle"
-
-#: src/prefs.js:99
-msgid "Built-in"
-msgstr "Ingebouwd"
-
-#: src/prefs.js:100
-msgid "External"
-msgstr "Extern"
-
-#: src/prefs.js:108
+#: src/prefs.js:107
 msgid "Built-in monitor:"
 msgstr "Ingebouwd beeldscherm:"
 
-#: src/prefs.js:131
+#: src/prefs.js:127
 msgid "Full-screen behavior:"
 msgstr "Gedrag bij beeldvullende toepassingen:"
 
@@ -58,31 +66,76 @@ msgstr "Gedrag bij beeldvullende toepassingen:"
 msgid "Do not enforce brightness in full-screen"
 msgstr "Helderheidsniveau niet afdwingen"
 
-#: src/prefs.js:136
+#: src/prefs.js:146
 msgid "Brightness enforced in full-screen"
 msgstr "Helderheidsniveau afdwingen"
 
-#: src/prefs.js:137
+#: src/prefs.js:158
 msgid "Brightness enforced in full-screen, always tear-free"
 msgstr "Helderheidsniveau afdwingen, scheurvrij"
 
-#: src/prefs.js:145
+#: src/prefs.js:192
 msgid "Minimum brightness (0..1):"
 msgstr "Minimumniveau: (0..1):"
 
-#: src/prefs.js:164
+#: src/prefs.js:205
 msgid "Mouse cursor brightness control:"
 msgstr "Helderheid van cursor:"
 
-#: src/prefs.js:175
+#: src/prefs.js:212
 msgid "Debug:"
 msgstr "Foutopsporing:"
 
-#: src/prefs.js:188
+#: src/prefs.js:223
+msgid "Keyboard shortcuts"
+msgstr ""
+
+#: src/prefs.js:224
+msgid "Adjust the overlay brightness while it is controlled independently."
+msgstr ""
+
+#: src/prefs.js:227
+#, fuzzy
+msgid "Increase brightness"
+msgstr "Het minimumniveau."
+
+#: src/prefs.js:228
+#, fuzzy
+msgid "Decrease brightness"
+msgstr "Het huidige helderheidsniveau."
+
+#: src/prefs.js:238
 msgid ""
 "Copyright © 2019-2022 Philippe Troin (<a href=\"https://github.com/F-i-f\">F-"
 "i-f</a> on GitHub)"
-msgstr "Copyright © 2019-2022 Philippe Troin (<a href=\"https://github.com/F-i-f\">F-i-f</a> op GitHub)"
+msgstr ""
+"Copyright © 2019-2022 Philippe Troin (<a href=\"https://github.com/F-i-f\">F-"
+"i-f</a> op GitHub)"
+
+#: src/prefs.js:247
+#, fuzzy
+msgid ""
+"Copyright © 2022-2024 Joel Kitching (<a href=\"https://github.com/"
+"jkitching\">jkitching</a> on GitHub)"
+msgstr ""
+"Copyright © 2019-2022 Philippe Troin (<a href=\"https://github.com/F-i-f\">F-"
+"i-f</a> op GitHub)"
+
+#: src/prefs.js:318
+msgid "Disabled"
+msgstr ""
+
+#: src/prefs.js:323
+msgid "Reset"
+msgstr ""
+
+#: src/prefs.js:346
+msgid "Press a key combination"
+msgstr ""
+
+#: src/prefs.js:347
+msgid "Backspace disables the shortcut; Escape cancels."
+msgstr ""
 
 #: schemas/org.gnome.shell.extensions.soft-brightness-plus.gschema.xml:15
 msgid "Use backlight control."
@@ -146,13 +199,15 @@ msgid "Mouse cursor brightness control."
 msgstr "Regel de helderheid van de cursor."
 
 #: schemas/org.gnome.shell.extensions.soft-brightness-plus.gschema.xml:53
+#, fuzzy
 msgid ""
 "When enabled, the mouse cursor follows the brightness setting. When "
 "disabled, the mouse cursor always remains at full brightness. Controlling "
 "mouse cursor brightness can sometimes show the wrong cursor and introduce "
 "cursor lag. You may want to disable it if you encounter cursor issues. Note "
-"that if another Gnome Shell component clones the mouse (like the Zoom "
-"accessibility feature), the cursor will follow the screen brightness."
+"that when other Gnome Shell components clone the mouse (like the Zoom "
+"accessibility feature), this feature may not work correctly, or there may be "
+"multiple cursors shown on the screen."
 msgstr ""
 "Schakel in om de cursor de helderheidsinstelling te laten volgen. Schakel "
 "uit om de cursor altijd op volledige helderheid te tonen. Als een ander "
@@ -162,9 +217,32 @@ msgstr ""
 "als u problemen ervaart."
 
 #: schemas/org.gnome.shell.extensions.soft-brightness-plus.gschema.xml:65
+msgid "Keyboard shortcut: increase brightness."
+msgstr ""
+
+#: schemas/org.gnome.shell.extensions.soft-brightness-plus.gschema.xml:66
+msgid ""
+"Increases the overlay brightness by 5% while use-backlight is off. An empty "
+"list disables it."
+msgstr ""
+
+#: schemas/org.gnome.shell.extensions.soft-brightness-plus.gschema.xml:70
+msgid "Keyboard shortcut: decrease brightness."
+msgstr ""
+
+#: schemas/org.gnome.shell.extensions.soft-brightness-plus.gschema.xml:71
+msgid ""
+"Decreases the overlay brightness by 5% while use-backlight is off. An empty "
+"list disables it."
+msgstr ""
+
+#: schemas/org.gnome.shell.extensions.soft-brightness-plus.gschema.xml:75
 msgid "Debugging."
 msgstr "Foutopsporing."
 
-#: schemas/org.gnome.shell.extensions.soft-brightness-plus.gschema.xml:66
+#: schemas/org.gnome.shell.extensions.soft-brightness-plus.gschema.xml:76
 msgid "Enable debugging for the extension."
 msgstr "Schakel foutopsporing van deze uitbreiding in."
+
+#~ msgid "Use backlight control:"
+#~ msgstr "Achtergrondverlichtingsregeling gebruiken:"

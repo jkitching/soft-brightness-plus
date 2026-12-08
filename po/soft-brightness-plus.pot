@@ -1,14 +1,14 @@
 # SOME DESCRIPTIVE TITLE.
 # Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
-# This file is distributed under the same license as the soft-brightness-plus package.
+# This file is distributed under the same license as the PACKAGE package.
 # FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
 #
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: soft-brightness-plus\n"
+"Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2022-03-02 08:06-0800\n"
+"POT-Creation-Date: 2026-12-04 14:13-0700\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,39 +17,47 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: src/prefs.js:51
+#: src/indicator.js:35
+msgid "Overlay Brightness"
+msgstr ""
+
+#: src/prefs.js:49
 msgid "Soft Brightness Plus"
 msgstr ""
 
-#: src/prefs.js:61
+#: src/prefs.js:58
 msgid "Version"
 msgstr ""
 
+#: src/prefs.js:82
+msgid "Control overlay brightness independently"
+msgstr ""
+
 #: src/prefs.js:83
-msgid "Use backlight control:"
+msgid "Show a separate slider in the quick settings menu."
+msgstr ""
+
+#: src/prefs.js:90
+msgid "All"
+msgstr ""
+
+#: src/prefs.js:91
+msgid "Built-in"
+msgstr ""
+
+#: src/prefs.js:92
+msgid "External"
 msgstr ""
 
 #: src/prefs.js:94
 msgid "Monitor(s):"
 msgstr ""
 
-#: src/prefs.js:98
-msgid "All"
-msgstr ""
-
-#: src/prefs.js:99
-msgid "Built-in"
-msgstr ""
-
-#: src/prefs.js:100
-msgid "External"
-msgstr ""
-
-#: src/prefs.js:108
+#: src/prefs.js:107
 msgid "Built-in monitor:"
 msgstr ""
 
-#: src/prefs.js:131
+#: src/prefs.js:127
 msgid "Full-screen behavior:"
 msgstr ""
 
@@ -57,30 +65,68 @@ msgstr ""
 msgid "Do not enforce brightness in full-screen"
 msgstr ""
 
-#: src/prefs.js:136
+#: src/prefs.js:146
 msgid "Brightness enforced in full-screen"
 msgstr ""
 
-#: src/prefs.js:137
+#: src/prefs.js:158
 msgid "Brightness enforced in full-screen, always tear-free"
 msgstr ""
 
-#: src/prefs.js:145
+#: src/prefs.js:192
 msgid "Minimum brightness (0..1):"
 msgstr ""
 
-#: src/prefs.js:164
+#: src/prefs.js:205
 msgid "Mouse cursor brightness control:"
 msgstr ""
 
-#: src/prefs.js:175
+#: src/prefs.js:212
 msgid "Debug:"
 msgstr ""
 
-#: src/prefs.js:188
+#: src/prefs.js:223
+msgid "Keyboard shortcuts"
+msgstr ""
+
+#: src/prefs.js:224
+msgid "Adjust the overlay brightness while it is controlled independently."
+msgstr ""
+
+#: src/prefs.js:227
+msgid "Increase brightness"
+msgstr ""
+
+#: src/prefs.js:228
+msgid "Decrease brightness"
+msgstr ""
+
+#: src/prefs.js:238
 msgid ""
 "Copyright © 2019-2022 Philippe Troin (<a href=\"https://github.com/F-i-f\">F-"
 "i-f</a> on GitHub)"
+msgstr ""
+
+#: src/prefs.js:247
+msgid ""
+"Copyright © 2022-2024 Joel Kitching (<a href=\"https://github.com/"
+"jkitching\">jkitching</a> on GitHub)"
+msgstr ""
+
+#: src/prefs.js:318
+msgid "Disabled"
+msgstr ""
+
+#: src/prefs.js:323
+msgid "Reset"
+msgstr ""
+
+#: src/prefs.js:346
+msgid "Press a key combination"
+msgstr ""
+
+#: src/prefs.js:347
+msgid "Backspace disables the shortcut; Escape cancels."
 msgstr ""
 
 #: schemas/org.gnome.shell.extensions.soft-brightness-plus.gschema.xml:15
@@ -147,14 +193,34 @@ msgid ""
 "mouse cursor brightness can sometimes show the wrong cursor and introduce "
 "cursor lag. You may want to disable it if you encounter cursor issues. Note "
 "that when other Gnome Shell components clone the mouse (like the Zoom "
-"accessibility feature), this feature may not work correctly, or there may "
-"be multiple cursors shown on the screen."
+"accessibility feature), this feature may not work correctly, or there may be "
+"multiple cursors shown on the screen."
 msgstr ""
 
 #: schemas/org.gnome.shell.extensions.soft-brightness-plus.gschema.xml:65
-msgid "Debugging."
+msgid "Keyboard shortcut: increase brightness."
 msgstr ""
 
 #: schemas/org.gnome.shell.extensions.soft-brightness-plus.gschema.xml:66
+msgid ""
+"Increases the overlay brightness by 5% while use-backlight is off. An empty "
+"list disables it."
+msgstr ""
+
+#: schemas/org.gnome.shell.extensions.soft-brightness-plus.gschema.xml:70
+msgid "Keyboard shortcut: decrease brightness."
+msgstr ""
+
+#: schemas/org.gnome.shell.extensions.soft-brightness-plus.gschema.xml:71
+msgid ""
+"Decreases the overlay brightness by 5% while use-backlight is off. An empty "
+"list disables it."
+msgstr ""
+
+#: schemas/org.gnome.shell.extensions.soft-brightness-plus.gschema.xml:75
+msgid "Debugging."
+msgstr ""
+
+#: schemas/org.gnome.shell.extensions.soft-brightness-plus.gschema.xml:76
 msgid "Enable debugging for the extension."
 msgstr ""
