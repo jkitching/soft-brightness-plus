@@ -17,13 +17,19 @@ function monitor(connector, displayName) {
     return [[connector, 'VND', 'Product', '0'], [], props];
 }
 
+// Like gjs, rejects anything after the callback that isn't a cancellable
+// (null included).
 function proxyWith(monitors) {
     return {
-        GetCurrentStateRemote(callback) {
+        GetCurrentStateRemote(callback, ...rest) {
+            if (rest.some(arg => !(arg instanceof FakeCancellable)))
+                throw new Error('Argument 1 of method GetCurrentState is object');
             callback([0, monitors, [], {}], null);
         },
     };
 }
+
+class FakeCancellable {}
 
 describe('getMonitorConfig', () => {
     test('pairs display names with connectors', () => {
@@ -36,6 +42,18 @@ describe('getMonitorConfig', () => {
         let got;
         getMonitorConfig(proxyWith([monitor('DP-2')]), m => (got = m));
         assert.deepEqual(got, [['Monitor on output DP-2', 'DP-2']]);
+    });
+
+    test('works without a cancellable, as the preferences call it', () => {
+        let got;
+        assert.doesNotThrow(() => getMonitorConfig(proxyWith([monitor('eDP-1', 'Built-in display')]), m => (got = m)));
+        assert.deepEqual(got, [['Built-in display', 'eDP-1']]);
+    });
+
+    test('passes a cancellable on', () => {
+        let got;
+        getMonitorConfig(proxyWith([monitor('eDP-1', 'Built-in display')]), m => (got = m), new FakeCancellable());
+        assert.deepEqual(got, [['Built-in display', 'eDP-1']]);
     });
 
     test('passes D-Bus errors on', () => {
@@ -54,7 +72,7 @@ describe('built-in monitor setting', () => {
         const manager = new MonitorManager(quietLogger, settings);
         manager._displayConfigProxy = proxyWith([monitor('eDP-1', 'Built-in display'), monitor('HDMI-1', 'Dell U2720Q')]);
         manager._backendManager = { get_monitor_for_connector: c => connectors[c] ?? -1 };
-        manager._cancellable = null;
+        manager._cancellable = new FakeCancellable();
         return { manager, settings };
     }
 

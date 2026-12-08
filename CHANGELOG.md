@@ -9,6 +9,9 @@ between.
 
 ### Unreleased
 
+- Fix the Built-in monitor list in the preferences staying empty
+  (since 27.5 on extensions.gnome.org and 2026.12.0 on GitHub), so the
+  built-in monitor couldn't be changed there.
 - Preferences: plain-language subtitles for the full-screen options
   and the cursor setting, and no colons after the row titles.
 
