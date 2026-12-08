@@ -1,196 +1,173 @@
-# Soft Brightness Plus Gnome Shell Extension
+# Soft Brightness Plus
 
 ![Quick Settings with GNOME's brightness slider and the overlay slider, and the overlay brightness OSD](docs/screenshot.png)
 
-## Overview
+A GNOME Shell extension that dims your screens with an overlay, for
+when the backlight can't go low enough or there's no backlight to
+control:
 
-Soft Brightness Plus uses an alpha overlay to control the brightness on all
-or some of your monitors.  It integrates smoothly and does not
-interfere with other Gnome Shell features.  It works flawlessly with
-the _Night Light_, the _Magnifier_ from the Accessibility Services, or
-with screen captures (as long as they are initiated by Gnome Shell).
+- external monitors, which GNOME can't dim;
+- laptops whose panel has no working backlight control, such as some
+  OLED laptops;
+- a backlight that is still too bright at its lowest setting.
 
-Common uses are:
+It adds an overlay brightness slider to Quick Settings next to GNOME's
+own, with Ctrl + brightness keys to step it. Or it can let GNOME's
+slider and brightness keys drive the backlight and the overlay
+together. It works with Night Light and the Magnifier, and screenshots
+taken with GNOME's screenshot tool come out undimmed.
 
-- Your laptop has no backlight, maybe because it's not supported, or
-  you have an OLED display.
+## Install
 
-- You want to control the brightness level of external monitor like
-  you do with your built-in screen.
+Install it from [extensions.gnome.org](https://extensions.gnome.org/extension/5943/soft-brightness-plus/).
 
-Bonus features:
+Or download a zip from the [GitHub releases
+page](https://github.com/jkitching/soft-brightness-plus/releases):
+`...-gnome45-48.shell-extension.zip` for GNOME 45 to 48, or
+`...-gnome49-51.shell-extension.zip` for GNOME 49 to 51. Then run, for
+example:
 
-- Minimum brightness level: do not get lost in the dark.
-
-- Can operate the shell in tear-free (VSync) mode at all time.
-
-- Disables itself temporarily when a screen shot is taken.
-
-## Configuration
-
-Soft Brightness Plus comes with a configuration panel, which can be
-accessed from the "Tweaks" application or the [Gnome Shell Extensions
-page](https://extensions.gnome.org/local/).
-
-![Soft Brightness Plus preference panel](docs/preferences.png)
-
-### Configuration Settings
-
-#### _Use backlight control_
-
-When enabled, Soft Brightness Plus will work together with your computer's
-backlight.  The brightness slider and keyboard brightness hotkeys
-will control both the backlight and the Soft Brightness Plus overlays.
-This is most useful:
-
-- if you have a backlight and  _Monitors_ is set to _External_, or
-
-- if a backlight is detected by Gnome but is not working (like some
-  OLED panel laptops which report having a backlight brightness which
-  doesn't exist).  In that latter case _Monitors_ should be set to
-  _All_.
-
-If _Use backlight control_ is disabled, the Brightness slider will
-only control the Soft Brightness Plus overlays.  The keyboard brightness
-hotkeys will keep their default bindings.
-
-#### _Monitor(s)_
-
-- If set to _All_, a brightness overlay will be added to all attached
-  monitors.
-
-- If set to _Built-in_, the brightness overlay will only be added to
-  the built-in monitor, which is the setting right below _Monitor(s)_.
-
-- If set to _External_, a brightness overlay will only be added to all
-  monitors which are not the built-in monitor, defined in the setting
-  right below _Monitor(s)_.
-
-#### _Built-in monitor_
-
-A list of currently attached monitors is displayed.  Pick from the
-list which monitor should be considered the built-in monitor.
-
-The setting only has an effect if _Monitor(s)_ is set to _Built-in_ or
-_External_.
-
-#### _Full-screen behavior_
-
-Choose one of:
-
-- _Do not enforce brightness in full-screen_: When an application
-  enters full-screen mode, remove the brightness overlays.  You may
-  want to try this setting if your applications' refresh rate is
-  lagging in full-screen.  The application will
-  [unredirect](https://passthroughpo.st/linux-desktop-compositors-performance-functionality)
-  its window and will bypass Gnome Shell's compositing (this is the
-  default for full-screen applications in Gnome Shell unless changed
-  by another extension).
-
-- _Brightness enforced in full-screen_: The brightness overlay stays
-  active when an application enters full-screen mode.  This also
-  prevents the app from unredirecting its window (its surface will be
-  composited with Gnome Shell, and as a side-effect, will be subjected
-  to vertical refresh synchronization, ensuring tear-free rendering).
-  This is the default.
-
-- _Brightness enforced in full-screen, always tear-free_: Works like
-  _Brightness enforced in full-screen_, but will still prevent
-  full-screen applications from unredirecting their windows even if no
-  brightness overlay is active (brightness is 100%).  Applications
-  will then always be rendered
-  [tear-free](https://en.wikipedia.org/wiki/Screen_tearing), whatever
-  the brightness may be. In this mode, Soft Brightness Plus can be used as
-  a replacement for extensions like _Fix Fullscreen Tearing_.
-
-#### _Minimum brightness_
-
-Sets the minimum allowable brightness for the display where _0_ is
-completely dark and _1_ completely bright. Defaults to _0.1_ (10%).
-
-The minimum brightness will also be enforced for the panel backlight
-if _Use backlight control_ is on.
-
-When the brightness is set to 0%, the display will go completely dark,
-it may be hard to reset the brightness with the slider then.
-
-#### _Mouse cursor brightness control_
-
-Toggles between having the mouse cursor brightness follow the screen
-brightness (on/_true_) and keeping the mouse cursor at full brightness
-(off/_false_).
-
-Gnome Shell's handling of cursor tracking can be sometimes buggy and
-can show the wrong cursor type or size when the mouse cursor
-brightness follows the screen brightness.  It also introduces some
-pointer motion lag.
-
-Note that if an other Gnome Shell component enables mouse tracking
-(for example the Zoom accessibility option), then the mouse cursor
-brightness will always follow the screen's.
-
-#### _Debug_
-
-When toggled on, Soft Brightness Plus will log extra debugging information
-to the system journal (or syslog).
-
-This will be useful if you encounter a bug:  In that case, please turn
-_Debug_ on, and try to reproduce the issue with that setting before
-capturing the debug logging.
-
-Soft Brightness Plus's debug messages can be watched with:
-
-```
-journalctl -f | grep 'gnome-shell.*soft-brightness-plus'
+``` shell
+gnome-extensions install --force soft-brightness-plus@joelkitching.com.2026.12.0-gnome49-51.shell-extension.zip
 ```
 
-### Effect on power consumption
+and log out and back in.
 
-Soft Brightness Plus will cause extra load on the hardware and therefore
-slightly increase power usage, as it needs to add extra alpha layers
-and track the mouse among other things.  This is true of any Gnome
-Shell extension.
+## Settings
 
-If Soft Brightness Plus controls an LCD panel, changing the brightness will
-not change at all the panel's power consumption.  Use the backlight
-instead:  Changing the backlight brightness will affect power
-consumption, the lower the brightness, the lower the power usage.
+Open the preferences from the Extensions app.
 
-If Soft Brightness Plus controls an OLED panel, changing the brightness
-will affect power consumption, the lower the brightness, the lower the
-power usage.
+![Soft Brightness Plus preferences](docs/preferences.png)
 
-### Common use cases and usage scenarios
+#### Control overlay brightness independently
 
-#### You have a desktop computer
+On (the default): Quick Settings gets a second slider for the overlay,
+next to GNOME's backlight slider, and Ctrl + brightness keys step it.
+GNOME's slider and brightness keys keep controlling the backlight.
 
-Soft Brightness Plus can be used to control the brightness of all your
-attached monitors:
+Off: there is no second slider. GNOME's slider and brightness keys
+control the backlight and the overlay together. This suits a laptop
+whose backlight dims the built-in screen while the overlay dims
+external monitors, or a laptop where GNOME finds a backlight that
+doesn't actually work.
 
-- Set _Use backlight control_ to _Off_.
+#### Monitor(s) and Built-in monitor
 
-- Set _Monitor(s)_ to _All_.
+Which monitors the overlay dims: _All_, only the _Built-in_ monitor,
+or only the _External_ ones. _Built-in monitor_ picks which of the
+connected monitors counts as built-in; it defaults to the primary
+monitor.
 
-#### You have a laptop computer with a backlight
+#### Full-screen behavior
 
-You can leave the control of your attached display to the backlight
-and use Soft Brightness Plus to control the brightness of external
-displays:
+- _Do not enforce brightness in full-screen_: full-screen windows are
+  shown undimmed. They bypass the shell's compositing
+  ("unredirection"), as they do without the extension, which can help
+  if a full-screen game or video stutters.
+- _Brightness enforced in full-screen_ (the default): full-screen
+  windows stay dimmed while the brightness is below 100%. They are
+  composited by the shell, so they are also tear-free.
+- _Brightness enforced in full-screen, always tear-free_: as above,
+  and full-screen windows stay composited even at 100%, so they are
+  always tear-free. This can replace extensions like _Fix Fullscreen
+  Tearing_.
 
-- Set _Use backlight control_ to _On_.
+#### Minimum brightness
 
-- Set _Monitor(s)_ to _External_.
+The lowest brightness the slider and shortcuts go to, from 0 (black)
+to 1. The default, 0.1, keeps the screen readable enough to find the
+slider again. With _Control overlay brightness independently_ off, it
+also applies to the backlight.
 
-- Configure _Built-in monitor_ to your built-in panel's name.
+#### Mouse cursor brightness control
 
-#### You have a laptop computer without a backlight
+Dims the mouse cursor with the screen, by hiding the real cursor and
+drawing a dimmed copy. Turn it off if the cursor lags or shows the
+wrong shape. When another part of GNOME draws its own cursor (the
+Magnifier's zoom, for example), there may be two cursors.
 
-For example an OLED panel or non-functional backlight.  Have
-Soft Brightness Plus control the brightness for all your monitors:
+#### Debug
 
-- Set _Use backlight control_ to _On_.
+Logs extra detail to the journal. If you report a bug, turn it on,
+reproduce the problem, and include the output of:
 
-- Set _Monitor(s)_ to _All_.
+``` shell
+journalctl -b 0 /usr/bin/gnome-shell | grep soft-brightness-plus
+```
+
+#### Keyboard shortcuts
+
+Ctrl + brightness up/down step the overlay brightness by 5% and show
+GNOME's brightness OSD, with the icon in the accent colour so it
+isn't mistaken for the backlight. Ctrl rather than Shift because
+GNOME 49 and later use Shift + brightness keys for per-monitor
+brightness. Click a shortcut to record a new one (Backspace disables
+it); the arrow button resets it. The shortcuts only work while
+_Control overlay brightness independently_ is on, and not on the lock
+screen.
+
+## Common setups
+
+- **Desktop with external monitors:** leave the defaults: _Control
+  overlay brightness independently_ on, _Monitor(s)_ _All_.
+- **Laptop whose backlight doesn't go low enough:** _Control overlay
+  brightness independently_ on, _Monitor(s)_ _Built-in_. Turn the
+  backlight down first, then use the overlay slider to go lower.
+- **Laptop with external monitors, one slider for everything:**
+  _Control overlay brightness independently_ off, _Monitor(s)_
+  _External_, and _Built-in monitor_ set to the laptop's panel.
+- **Laptop without a working backlight (some OLED panels):** if Quick
+  Settings shows no brightness slider of its own, leave the defaults.
+  If it shows one that does nothing, turn _Control overlay brightness
+  independently_ off and keep _Monitor(s)_ on _All_.
+
+## Power use
+
+The overlay darkens the picture but doesn't lower an LCD's power use;
+only the backlight does. On OLED panels darker pixels do use less
+power. The overlay and the dimmed cursor add a little GPU work.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md). Versions are year.month.release, for
+example 2026.12.0.
+
+## Building from source
+
+### Requirements
+
+- `make`, `zip`, `glib-compile-schemas` (GLib) and `msgfmt` (gettext).
+- For tests and lint: Node.js 20.6 or later; run `npm ci` once.
+- For the end-to-end tests and screenshots: Docker.
+- For `make shexli`: [uv](https://docs.astral.sh/uv/).
+
+### Running the build
+
+``` shell
+git clone https://github.com/jkitching/soft-brightness-plus
+cd soft-brightness-plus
+make zips              # both zips: ...-gnome45-48 and ...-gnome49-51
+make install           # installs the GNOME 49-51 build
+make install GNOME=45  # installs the GNOME 45-48 build
+```
+
+After `make install`, log out and back in (Wayland) or restart GNOME
+Shell with Alt+F2, `r` (X11).
+
+### Checks
+
+``` shell
+make check                      # syntax, eslint, unit tests, Shexli on both zips
+make test-e2e GNOME_VERSION=48  # GNOME Shell 45 to 51 in a container
+make hooks                      # syntax and lint checks before each commit
+```
+
+### Other targets
+
+``` shell
+make pot         # update the translation template and .po files
+make screenshot  # regenerate docs/*.png in a container
+```
 
 ## License
 
@@ -201,579 +178,8 @@ License, or (at your option) any later version.
 
 This program is distributed in the hope that it will be useful, but
 WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
 General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with this program.  If not, see [http://www.gnu.org/licenses/].
-
-## Download / Install
-
-Install directly from the [Gnome Shell Extensions
-site](https://extensions.gnome.org/extension/5943/soft-brightness-plus/).
-
-Or download the [zip
-file](https://github.com/jkitching/soft-brightness-plus/releases/download/v54/soft-brightness-plus@joelkitching.com.v54.shell-extension.zip)
-from the GitHub [releases
-page](https://github.com/jkitching/soft-brightness-plus/releases) and run:
-
-``` shell
-gnome-extensions install soft-brightness-plus@joelkitching.com.v54.shell-extension.zip
-```
-
-If you're upgrading from an existing installation, add `--force`:
-
-``` shell
-gnome-extensions install --force soft-brightness-plus@joelkitching.com.v54.shell-extension.zip
-```
-
-## Building from source
-
-### Requirements
-
-- `make`, `zip`, `glib-compile-schemas` (GLib) and `msgfmt` (gettext).
-- For tests and lint: Node.js 20.6 or later; run `npm ci` once.
-- For the end-to-end tests: Docker.
-- For `make shexli`: [uv](https://docs.astral.sh/uv/).
-
-### Running the build
-
-``` shell
-git clone https://github.com/jkitching/soft-brightness-plus
-cd soft-brightness-plus
-make zip       # builds soft-brightness-plus@joelkitching.com.vXX.shell-extension.zip
-make install   # installs into ~/.local/share/gnome-shell/extensions
-```
-
-After `make install`, log out and back in (Wayland) or restart GNOME
-Shell with Alt+F2, `r` (X11).
-
-### Checks
-
-``` shell
-make check      # syntax, eslint, unit tests and Shexli
-make test-e2e   # GNOME Shell in containers, one per supported version
-make hooks      # run syntax and lint checks before each commit
-```
-
-## Changelog
-
-### Version 54
-#### November 13, 2026
-
-- Fix the extensions.gnome.org review of version 53: the
-  Mutter DisplayConfig D-Bus interface is now built in
-  instead of being read from disk at startup.
-- Preferences: shorter subtitles so the "Dimming method"
-  dropdown is no longer squeezed. On GNOME 51 the row is
-  shown disabled at "Overlay", since shader dimming is not
-  available there yet.
-
-### Version 53
-#### November 10, 2026
-
-- Add GNOME Shell 51 support (closes #79, #82). GNOME 51
-  removed `ui/pointerWatcher.js`, `Shell.GLSLEffect` and
-  `Clutter.get_default_backend()`. The cursor clone now
-  follows the pointer through the cursor tracker on 51, as
-  GNOME's magnifier does. Thanks to Clément Gayot
-  (@Striffly) for the port in #81.
-- Keep fullscreen windows dimmed: unredirection is now
-  disabled while dimming, so fullscreen video and games no
-  longer bypass the overlay (#35).
-- New "Dimming method" preference. "Overlay" (default)
-  is the translucent layer used so far and works on all
-  hardware. "Shader" scales pixel colours on the GPU, like
-  lowering a backlight; it may glitch or cost performance
-  on some GPUs and drivers. Shader is not yet available on
-  GNOME 51, where the overlay is always used.
-- Cursor clone fixes: stop leaking idle watches (which
-  grew exponentially and slowed the shell over time), fix
-  the GNOME 49 idle-monitor API, stale clones and lost
-  cursor inhibition, and keep the clone above popups.
-
-### Version 52
-#### July 3, 2026
-
-- Fix critical Wayland regression: `Shell.GLSLEffect` on
-  `global.stage` produces a solid-colour screen on both X11
-  and Wayland (the stage is the root framebuffer and cannot
-  be redirected to an FBO). Removed the GLSL shader entirely.
-  All platforms now use the stable alpha overlay approach
-  (linear dimming). Gamma curve support will return in a
-  future release once a proper per-actor implementation and
-  integration test environment are in place.
-- Remove "Dimming curve" preference (no-op without shader).
-
-### Version 51
-#### July 3, 2026
-
-- Fix X11: GLSL shader effect on the root Clutter stage is
-  not supported on X11 and caused a gray/white screen and
-  session crashes. X11 sessions now use a full-screen rgba
-  overlay instead (linear dimming; gamma curve applies on
-  Wayland only).
-- Remove per-workspace brightness memory (was incorrectly
-  included in v50; was never an intended feature).
-- Preferences: replace +/- spin controls with sliders for
-  "Minimum brightness" and "Dimming curve" settings.
-- Fix cursor visibility restore fallback for GNOME 46-48.
-
-### Version 50
-#### July 2, 2026
-
-- Add per-workspace brightness memory: each workspace
-  independently remembers its brightness level.
-- Add keyboard shortcuts for brightness control.
-- Add adjustable dimming curve (gamma) in the preferences
-  panel for more natural-feeling brightness reduction.
-- Simplify to shader-only dimming, removing the
-  effect-based dimming mode.
-- Fix overlay slider position in Quick Settings: was
-  rendering at the wrong position due to Clutter grid
-  cell metadata not being set correctly (closes #76).
-- Warn about sleep-prevention side-effect in the
-  "Clone mouse cursor" setting description.
-- Add GNOME 49 end-to-end test suite to CI.
-
-### Version 49
-#### June 30, 2026
-
-- Fix crash in `IndicatorManager` when Quick Settings are
-  unavailable in headless or minimal GNOME environments.
-
-### Version 48
-#### June 30, 2026
-
-- Fix transparent screenshot on GNOME 46 Wayland:
-  suppress cursor hook during pre-capture to avoid
-  triggering screen unredirect.
-
-### Version 47
-#### June 28, 2026
-
-- Fix monitor name fallback broken by `const` shadowing in
-  `getMonitorConfig()` (closes #31).
-- Fix `patchFunction()` crash on GNOME 46 when
-  `screenshot_finish`/`screenshot_area_finish` don't exist
-  (closes #55, refs #53).
-- Fix `inhibit_cursor_visibility` TypeError on GNOME 46 where
-  the method was removed from `Meta.CursorTracker`
-  (closes #51, closes #53).
-- Fix frozen cursor on GNOME 46: `MouseSpriteContent` was
-  skipping `invalidate()` when the same `CoglTexture` object
-  was reused in-place (closes #52).
-- Fix `GLib.source_remove(null)` in `IndicatorManager.disable()`
-  when the enable timeout had already fired and cleared itself.
-- Fix async race in `MonitorManager`: D-Bus callbacks could
-  access nulled fields after `disable()` (refs #58).
-- Migrate from deprecated `GetResources` to `GetCurrentState`
-  D-Bus method, preventing a mutter crash on cold boot
-  (closes #58).
-- Add test suite: 37 tests, no extra dependencies.
-  Run with `node --test test/*.test.mjs`.
-
-### Version 46
-#### April 23, 2026
-
-- Fix issues flagged by extensions.gnome.org automated review:
-  - Use `fillPreferencesWindow` instead of `getPreferencesWidget`.
-  - Properly destroy cursor actors in `disable()`.
-  - Don't ship compiled GSettings schema in extension zip.
-  - Remove dead `set_pointer_visible` fallback code (GS 45+
-    always has `inhibit_cursor_visibility`).
-
-### Version 45
-#### April 22, 2026
-
-- Add GNOME 50 support (no code changes required).
-- Fix infinite loop when unplugging the only external monitor
-  while brightness overlays were active.
-- Fix overlay slider position in Quick Settings when another
-  extension (e.g. Quick Settings Audio Panel) loads first.
-- Fix crash when disabling the extension.
-
-### Version 44
-#### November 4, 2025
-
-- Add GNOME 49 support:
-  - Migrate cursor visibility API from `set_pointer_visible` to
-    `inhibit_cursor_visibility` / `uninhibit_cursor_visibility`.
-  - Replace monkey-patching of brightness indicator with custom overlay
-    brightness slider (OverlayBrightnessItem) that appears when "Control
-    overlay brightness independently" is enabled.
-  - Use `Main.brightnessManager.globalScale` API when available (GNOME 49+)
-    with fallback to D-Bus proxy for older versions.
-  - Add hardware brightness watcher to sync overlay brightness when
-    controlling hardware and overlay together.
-  - Update preferences UI with clearer labeling: "Control overlay brightness
-    independently" toggle now shows/hides the separate overlay slider.
-
-### Version 43
-#### April 30, 2025
-
-- In Version 42, enabling "Mouse cursor brightness control" on GNOME 48
-  breaks the extension due to `Meta.CursorTracker.get_for_display` having
-  been moved.  Update to the correct `global.backend.get_cursor_tracker`.
-
-### Version 42
-#### April 8, 2025
-
-- Add GNOME 48 support (fix up `*_unredirect_for_display` calls).
-
-### Version 41
-#### October 20, 2024
-
-- Add GNOME 47 support (no code changes).
-
-### Version 40
-#### May 10, 2024
-
-- Fixed some bugs introduced by using `===` and `!==` strict
-  equality operators on gnome-shell objects by changing to
-  truthy/falsy checks.
-
-### Version 39
-#### April 20, 2024
-
-- Rewrite mouse cloning to fix bug (see [GitHub issue](https://github.com/jkitching/soft-brightness-plus/issues/20))
-  introduced as of gnome-shell 46.
-
-### Version 38
-#### April 9, 2024
-
-- Update MouseSpriteContent in src/cursor.js to match
-  changes in gnome-shell/js/ui/magnifier.js.
-- Rename Clutter.Container terminology in function calls
-  and signal names from "actor" to "child".
-- Fix a bug which would access a previously-removed
-  property when changing the "use-backlight" setting.
-
-### Version 37
-#### November 17, 2023
-
-- Re-implement preferences window using Adw.ActionRow.
-  This conveniently sidesteps the "window too small" issue.
-- Split main class into multiple compartmentalized classes.
-- Add my name to copyright message in preferences window.
-- Fix up code for style and consistency.
-- Re-implement logger.js instead of using meson-gse.
-
-### Version 36
-#### October 31, 2023
-
-- Changes requested by extensions.gnome.org code review of v35.
-- Update copyright notices at top of files to include my name.
-
-### Version 35
-#### October 20, 2023
-
-- Rewrite to support GNOME 45.  Since it is now required to
-  use ECMAScript modules, and since the `import` and `export`
-  mechanisms are not compatible with previous GNOME versions,
-  declare compatibility bankruptcy, and drop all support for
-  previous GNOME versions.
-- Code is vastly simplified by removing all of the workarounds
-  to support multiple versions of GNOME with the same file.
-- Since the GNOME extensions website supports hosting multiple
-  builds for different GNOME versions, simply leave all GNOME
-  versions prior to 45 using Soft Brightness Plus v34.
-- If bugfixes need to be made to version 34, a branch can be
-  cut, and fixes can be applied there.
-- Rewrite `enable()` function as async in order to wait for the
-  existence of `quickSettings._brightness`.
-- Hard-code width and height of the preferences window, since
-  after converting it to use Adw, the default width is not
-  large enough to contain all widgets.
-
-### Version 34
-#### May 1, 2023
-
-- Rewrite and simplify screenshot functionality.  No longer
-  need to handle cases for different GNOME versions.
-- Code formatting: re-tabbing and other minor changes.
-
-### Version 33
-#### April 28, 2023
-
-- Fix a bug which broke disabling and enabling the extension,
-  due to `ScreenshotClass` getting registered multiple times.
-- Rename project to "Soft Brightness Plus".  Ensure consistent
-  capitalization and formatting of the name.
-
-### Version 32
-#### April 10, 2023
-
-- Fix a bug in checking for `global.backend` before use.
-- These changes were requested as part of review on
-  extensions.gnome.org:
-  - Drop support for unstable GNOME releases 3.33 and 3.35.
-  - Refactor `ScreenshotClass` creation to include access to
-    `softBrightnessExtension` via closure.
-  - Stop storing reference to extension as a global.
-
-### Version 31
-#### April 6, 2023
-
-- Support Gnome Shell 43 and 44.
-
-### Version 30
-#### May 20, 2022
-
-- Support Gnome Shell 42.
-- Drop compatibility with Gnome Shell 3.32. The earliest supported
-  version is now 3.33.90.
-- Fix version detection code to handle non-numeric versions
-  (eg. 42.beta).
-- Fix error at startup ("TypeError: this._overlays is null").
-- Meson-gse update: Support js91, meson 0.61.
-- Cleanups.
-
-### Version 29
-#### December 22, 2021
-
-- Fixed long standing issue with _Mouse cursor brightness control_ not
-  working on Gnome 40 and later.
-- Declare compatibility with version 40 and 41 of Gnome Shell instead
-  of using minor versions (40.0 and 41.1).  This should clear reports
-  of the extension being incompatible with well-supported versions.
-- Drop compatibility with Gnome Shell 3.28 and 3.30 (which do not have
-  getSettings/initTranslations in ExtensionUtils).
-- Update meson-gse:
-  - Fix build issues with meson 0.60.0.
-  - Bump minimum meson version to 0.50.0.
-- Clean up code:
-  - Remove Lang imports.
-  - Use ExtensionUtils for getSettings/initTranslations instead of
-	using meson-gse's convenience.js.
-  - Drop old Gnome Shell 3.28 compatibility code.
-
-### Version 28
-#### December 18, 2021
-
-- Gnome Shell 41 compatibility.
-- Update meson-gse to latest:
-  - Bug fix for preferences logging.
-- Add Dutch translation (courtesy of @Vistaus).
-
-### Version 27
-#### March 25, 2021
-
-- Gnome-shell 40.0 compatibility.
-- Update preferences for Gnome-shell 40.0.
-- Disable mouse cloning on Gnome-shell 40 and later.
-- Update meson-gse to latest:
-  - Now prints the GJS version in the system log at start-up (if debug
-	is enabled).
-  - Support more mozjs version (78, 68, 52) for build-time syntax
-	checks (`ninja test`).
-
-### Version 26
-#### November 12, 2020
-
-- Fix mouse cursor offset bug on GS 3.38.
-
-### Version 25
-#### October 30, 2020
-
-- Added Persian translation.
-
-### Version 23, 24
-#### October 29, 2020
-
-- Added Turkish translation.
-
-### Version 22
-#### October 28, 2020
-
-- GS 3.38 compatibility: CursorSprite.set_anchor_point has been removed.
-
-### Version 21
-#### October 8, 2020
-
-- Only disable mouse tracking on Gnome-Shell 3.38 when gjs 1.65 up to
-  1.66.0 inclusive are detected.
-- Report gjs version in log.
-
-### Version 20
-#### October 6, 2020
-
-- Kludgy work-around a Gnome-Shell bug where mouse tracking doesn't
-  generate events by delaying the mouse tracking initialization after
-  the extension has loaded.
-- Disable mouse tracking on Gnome-Shell 3.38 until [Gnome-Shell Issue
-  #3237](https://gitlab.gnome.org/GNOME/gnome-shell/-/issues/3237) is
-  fixed.
-- Support Gnome-Shell 3.38.
-
-### Version 19
-#### April 24, 2020
-
-- Add a preference for toggling mouse cloning.
-- Fix typos.
-- Update French translation.
-
-### Version 18
-#### March 12, 2020
-
-- Fix Gnome-shell 3.34 cursor tracking broken on Wayland
-- Enhance cursor tracking performance regression on GS >= 3.34
-  introduced in version 16.
-
-### Version 17
-#### March 11, 2020
-
-- Gnome-shell 3.36 compatibility.
-- Fix deprecation warning in preferences.
-- Update meson-gse to latest.
-
-### Version 16
-#### March 10, 2020
-
-- Re-enable mouse cloning on Wayland GS >= 3.34.1 (work-around only
-  active for 3.33.90 < GS < 3.34.1).
-- Added Czech translation (thanks to p-bo on GitHub).
-- Fix annoying bug on GS 3.34 where the brightness slider will creep
-  back to 100% whenever changed to something lower (only when using
-  backlight control).
-
-### Version 15
-#### October 27, 2019
-
-- Now compatible with GS 3.34 and GS 3.35.1.
-- Do not clone mouse on GS > 3.33.90 when running under Wayland
-  (work-around [Mutter issue
-  #826](https://gitlab.gnome.org/GNOME/mutter/issues/826)).
-- Minor code clean-ups.
-- Show GS version and session type (Wayland/X11) at start-up when
-  debugging.
-
-### Version 14
-#### August 21, 2019
-
-Fixed broken version 13 update.
-- Fix slider not up-to-date at start on GS 3.33.90.
-- Fix broken GS 3.32 compatibility code.
-
-### Version 13
-#### August 19, 2019
-
-- _Note that this version is broken._  Please use versions 12 (on
-  Gnome-Shell 3.32 and lower), or version 14 (all Shell versions).
-- Gnome-shell 3.33 compatibility.
-
-### Version 12
-#### April 23, 2019
-
-- Fix Drag-n-Drop (eg. in Overview).
-
-### Version 11
-#### April 23, 2019
-
-- Fix bug where the cursor sprite changes were not tracked correctly
-  on Gnome Shell 3.28.
-- Fix regression crash by infinite recursion when attempting to "Use
-  backlight" without a hardware backlight.  If that happens, the
-  extension will use its internal setting for the brightness value.
-
-### Version 10
-#### April 23, 2019
-
-- Fix extension errors on Gnome Shell 3.32.
-- Fix cursor disappearing when external monitors are plugged in or the
-  _Monitor(s)_ preference setting is changed.
-- Fix flickering on Gnome Shell 3.32 when mouse hovers non-overlaid
-  display sections but overlays are active on other monitors.
-- Fix mouse still being tracked unnecessarily when the overlays should
-  activate but don't because the monitors they would apply to are not
-  connected.
-- Gnome Shell 3.28 compatibility.
-- Expand documentation.
-
-### Version 9
-#### April 20, 2019
-
-- The mouse pointer is now affected by the brightness.
-- Better & simpler Magnifier handling.
-- Fix bugs.
-- Improved code maintainability.
-
-### Version 8
-#### April 16, 2019
-
-- Remove the overlay during screenshots: they are now unaffected by
-  the brightness setting.
-- Keep the brightness setting when the magnifier (aka. Universal
-  Access Magnifier/Zoom) is on.
-- Fix bugs.
-
-### Version 7
-#### March 30, 2019
-
-- Fix warning in logger.js that was introduced in version 6.
-
-### Version 6
-#### March 26, 2019
-
-- ES6 / Gnome-Shell 3.32 compatibility (still compatible with 3.30 and lower).
-- Updated meson-gse to latest.
-- Minor doc updates.
-
-### Version 5
-#### March 24, 2019
-
-- Updated meson-gse to latest.
-- Fix extension error on disable.
-- Fix extension error on enable-disable-enable.
-- Minor non-user visible, internal changes to preferences dialog.
-- Minor doc updates.
-
-### Version 4
-#### February 11, 2019
-
-- README.md: Meson 0.44.0 or later is required.
-- README.md: Add credits.
-- Drop duplicate shipped file in lib/convenience.js.
-- Add GPLv3 in LICENSE.
-- Use meson-gse for building: custom scripts moved there.
-- Fix french translations not showing up.
-- Beautify preferences dialog.
-- Fix a few strings for consistency.
-- Fix wrong gettext-domain in schema file.
-- Remove all global variables from extension.
-
-### Version 3
-#### February 6, 2019
-
-- Moved to git.
-- Use meson for builds, restructure source tree.
-- Added internationalization, and french translation.
-- Added LICENSE and README.md files.
-- Show git revision in debug logging.
-- Brightness overlays now mask the entire desktop, including transients.
-- Brightness overlays don't prevent DND actions in the overview anymore.
-- Fix a couple of typos.
-
-### Version 2
-#### February 5, 2019
-
-- The extension now removes the standard brightness control and puts its own in place (as opposed to trying to monkey patch the existing control).
-
-- Handle external/built-in monitor.
-
-- Control what happens in full-screen.
-
-#### Notes
-
-The git release shows as 3 in the source code, but the extension (as built by the [Gnome Shell Extensions website](https://extensions.gnome.org/)) shows the release at 2.
-Let's call it release 2 then.
-
-### Version 1
-#### February 2, 2019
-
-First public release.
-
-## Credits
-
-- The [`meson-gse` credits](https://github.com/F-i-f/meson-gse/) are
-  included here by reference.
+along with this program. If not, see <https://www.gnu.org/licenses/>.
