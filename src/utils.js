@@ -45,6 +45,8 @@ export function newDisplayConfig(callback, cancellable = null) {
 
 // Calls back with [[displayName, connector], ...] for the physical monitors.
 export function getMonitorConfig(displayConfigProxy, callback, cancellable = null) {
+    // gjs throws on a null cancellable, so leave it out when there is none.
+    const extraArgs = cancellable ? [cancellable] : [];
     displayConfigProxy.GetCurrentStateRemote((result, error) => {
         if (error) {
             callback(null, error);
@@ -55,7 +57,7 @@ export function getMonitorConfig(displayConfigProxy, callback, cancellable = nul
             return [displayName, connector];
         });
         callback(monitors, null);
-    }, cancellable);
+    }, ...extraArgs);
 }
 
 // Patches the given function with a preHook.  Returns a callback that,
