@@ -397,7 +397,10 @@ osd_fail() {
 brightness() {
     GSETTINGS_SCHEMA_DIR="${SCHEMA_DIR}" gsettings get "${SCHEMA_ID}" current-brightness
 }
-if GSETTINGS_SCHEMA_DIR="${SCHEMA_DIR}" gsettings list-keys "${SCHEMA_ID}" | grep -qx brightness-up; then
+# Read the keys first: piping gsettings into grep -q can kill gsettings with
+# SIGPIPE, and under pipefail that skips the checks at random.
+SCHEMA_KEYS="$(GSETTINGS_SCHEMA_DIR="${SCHEMA_DIR}" gsettings list-keys "${SCHEMA_ID}")"
+if grep -qx brightness-up <<< "${SCHEMA_KEYS}"; then
     GSETTINGS_SCHEMA_DIR="${SCHEMA_DIR}" gsettings set "${SCHEMA_ID}" current-brightness 0.85
     sleep 1
     read -r OURS_FG LEVEL VISIBLE <<< "$(probe key-down)"
@@ -420,8 +423,13 @@ fi
 # Check: no JS exception from the extension while dimmed (cursor cloning
 # starts with the dimming). A JS ERROR line is followed by its stack, so
 # look for the extension's files in the lines after it.
+# grep -c reads all its input: with grep -q, the first grep could die of
+# SIGPIPE and, under pipefail, hide a match.
+extension_js_errors() {
+    grep -A8 "JS ERROR" "${LOG}" 2>/dev/null | grep -c "${UUID}" || true
+}
 sleep 2
-if grep -A8 "JS ERROR" "${LOG}" 2>/dev/null | grep -q "${UUID}"; then
+if [ "$(extension_js_errors)" -gt 0 ]; then
     echo "  FAIL: JS exception from the extension while dimmed"
     grep -A8 "JS ERROR" "${LOG}" | head -20
     kill "${GS_PID}" 2>/dev/null || true
@@ -438,7 +446,7 @@ for _ in $(seq 1 10); do
     gnome-extensions enable "${UUID}"
 done
 sleep 3
-if grep -A8 "JS ERROR" "${LOG}" 2>/dev/null | grep -q "${UUID}"; then
+if [ "$(extension_js_errors)" -gt 0 ]; then
     echo "  FAIL: JS exception from the extension after quick disable/enable"
     grep -A8 "JS ERROR" "${LOG}" | tail -20
     kill "${GS_PID}" 2>/dev/null || true
