@@ -7,7 +7,7 @@
   },
   "scripts": {
     "test": "node --import ./test/register.mjs --test test/*.test.mjs",
-    "lint": "eslint src"
+    "lint": "eslint src test"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",

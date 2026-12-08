@@ -38,11 +38,9 @@ const XML = `
 const SESSION_PATH = '/org/freedesktop/login1/session/c1';
 const loop = new GLib.MainLoop(null, false);
 
-let registrationId = 0;
-
 function onBusAcquired(conn) {
     const iface = Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0];
-    registrationId = conn.register_object(
+    conn.register_object(
         '/org/freedesktop/login1',
         iface,
         (_conn, _sender, _path, _iface, _method, _params, invoc) => {

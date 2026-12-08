@@ -4,8 +4,8 @@ export default {
     CursorTracker: {
         get_for_display(_display) {
             return {
-                connect(signal, fn) { return 1; },
-                disconnect(id) {},
+                connect(_signal, _fn) { return 1; },
+                disconnect(_id) {},
                 get_sprite() { return null; },
                 get_hot() { return [0, 0]; },
                 inhibit_cursor_visibility() {},

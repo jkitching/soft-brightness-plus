@@ -65,12 +65,12 @@ export const invalidateSizeCalls = [];
 class ContentIface {}
 
 class TextureNode {
-    constructor(texture, color, minFilter, magFilter) {
+    constructor(texture, _color, _minFilter, _magFilter) {
         this.texture = texture;
     }
-    set_name(name) {}
-    add_rectangle(box) {}
-    add_child(node) {}
+    set_name(_name) {}
+    add_rectangle(_box) {}
+    add_child(_node) {}
 }
 
 const mockSeat = {
