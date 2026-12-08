@@ -52,7 +52,9 @@ run_mode() {
     # Named so a stuck run can be found and stopped (sbp-e2e-gnome*), and
     # killed after 20 minutes so one hang can't block the rest.
     local name="sbp-e2e-gnome${GNOME_VERSION}-${mode}-$$"
-    if timeout --kill-after=30 1200 docker run --rm --name "${name}" \
+    # No network: GNOME Shell checks extensions.gnome.org for updates and
+    # would replace the extension under test with the e.g.o build.
+    if timeout --kill-after=30 1200 docker run --rm --name "${name}" --network none \
         -e "DIMMING_MODE=${DIMMING_MODE:-}" \
         -e "OLD_MONITOR_NAME=${OLD_MONITOR_NAME:-}" \
         -v "${ZIP}:/ext.zip:ro" \
