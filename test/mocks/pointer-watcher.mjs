@@ -1,6 +1,6 @@
 export function getPointerWatcher() {
     return {
-        addWatch(interval, fn) {
+        addWatch(_interval, _fn) {
             return { remove() {} };
         },
     };

@@ -1,9 +1,9 @@
 // Mock for gi://Shell
 export const _mockScreenshotProto = {
-    screenshot: function(...args) { return Promise.resolve(); },
-    screenshot_area: function(...args) { return Promise.resolve(); },
-    screenshot_finish: function(...args) {},
-    screenshot_area_finish: function(...args) {},
+    screenshot: function(..._args) { return Promise.resolve(); },
+    screenshot_area: function(..._args) { return Promise.resolve(); },
+    screenshot_finish: function(..._args) {},
+    screenshot_area_finish: function(..._args) {},
     // screenshot_stage_to_content intentionally absent to test conditional
 };
 

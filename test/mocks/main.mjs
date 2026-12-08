@@ -29,8 +29,8 @@ const mockSlider = {
     disconnect(id) {
         this._connections = this._connections.filter(c => c.id !== id);
     },
-    block_signal_handler(id) {},
-    unblock_signal_handler(id) {},
+    block_signal_handler(_id) {},
+    unblock_signal_handler(_id) {},
 };
 
 const mockBrightnessIndicator = {
@@ -41,7 +41,7 @@ const mockBrightnessIndicator = {
 
 const mockGridContainer = new StMock.Widget();
 mockGridContainer.layout_manager = {
-    child_set_property(container, child, prop, val) {},
+    child_set_property(_container, _child, _prop, _val) {},
 };
 mockGridContainer._parent = null;
 mockGridContainer.get_parent = () => mockGridContainer._parent;
@@ -54,7 +54,7 @@ mockGridContainer._children = [mockBrightnessQuickSettingsItem];
 const mockQuickSettings = {
     _brightness: null, // set to { quickSettingsItems: [...] } when ready
     menu: {
-        addItem(item) {},
+        addItem(_item) {},
     },
 };
 

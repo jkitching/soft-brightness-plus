@@ -156,7 +156,7 @@ syntax:
 	done
 
 lint:
-	npx --no-install eslint src
+	npx --no-install eslint src test
 
 # Shexli runs on both zips, since each has its own compat.js.
 check: syntax lint test

@@ -17,8 +17,8 @@ export class QuickSlider {
             disconnect(id) {
                 this._connections = this._connections.filter(c => c.id !== id);
             },
-            block_signal_handler(id) {},
-            unblock_signal_handler(id) {},
+            block_signal_handler(_id) {},
+            unblock_signal_handler(_id) {},
         };
     }
     destroy() {}

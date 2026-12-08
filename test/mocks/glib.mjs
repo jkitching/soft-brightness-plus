@@ -19,7 +19,7 @@ export default {
         _timeouts.delete(id);
     },
 
-    getenv(key) {
+    getenv(_key) {
         return null;
     },
 
