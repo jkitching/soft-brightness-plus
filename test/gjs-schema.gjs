@@ -43,7 +43,7 @@ const EXPECTED_KEYS = {
     'min-brightness': 'd',
     'monitors': 's',
     'builtin-monitor': 's',
-    'dimming-mode': 's',
+    'prevent-unredirect': 's',
     'use-backlight': 'b',
     'clone-mouse': 'b',
     'debug': 'b',
@@ -68,13 +68,25 @@ for (const [key, expectedType] of Object.entries(EXPECTED_KEYS)) {
     print(`PASS: key '${key}' type='${actualType}'`);
 }
 
-// dimming-mode must default to the overlay (works on all hardware)
-const dimmingDefault = schema.get_key('dimming-mode').get_default_value().get_string()[0];
-if (dimmingDefault !== 'overlay') {
-    printerr(`FAIL: dimming-mode default '${dimmingDefault}', expected 'overlay'`);
+// Full-screen windows stay dimmed by default.
+const unredirectDefault = schema.get_key('prevent-unredirect').get_default_value().get_string()[0];
+if (unredirectDefault !== 'when-correcting') {
+    printerr(`FAIL: prevent-unredirect default '${unredirectDefault}', expected 'when-correcting'`);
     allPassed = false;
 } else {
-    print(`PASS: dimming-mode default='${dimmingDefault}'`);
+    print(`PASS: prevent-unredirect default='${unredirectDefault}'`);
+}
+
+// Shortcuts default to Ctrl: GNOME 49+ uses Shift + brightness keys for
+// per-monitor brightness.
+for (const [key, keysym] of [['brightness-up', 'XF86MonBrightnessUp'], ['brightness-down', 'XF86MonBrightnessDown']]) {
+    const value = schema.get_key(key).get_default_value().deepUnpack();
+    if (value.length !== 1 || value[0] !== `<Control>${keysym}`) {
+        printerr(`FAIL: ${key} default ${JSON.stringify(value)}, expected <Control>${keysym}`);
+        allPassed = false;
+    } else {
+        print(`PASS: ${key} default=${value[0]}`);
+    }
 }
 
 // Validate brightness defaults are in [0,1]

@@ -15,6 +15,7 @@ export const _state = {
     primaryIndex: 0,
     brightnessReady: false,
     sessionMode: 'user',
+    locked: false,
 };
 
 const mockSlider = {
@@ -86,9 +87,33 @@ export const panel = {
 
 export const sessionMode = {
     get currentMode() { return _state.sessionMode; },
+    get isLocked() { return _state.locked; },
+    connectObject() {},
+    disconnectObject() {},
 };
 
-export let brightnessManager; // undefined; GNOME 49+ path overrides in tests
+// GNOME 49+: globalScale is null when no monitor has a backlight.
+export const brightnessManager = { globalScale: null };
+
+// Records keybindings; _press(name) runs the handler like a key press.
+export const wm = {
+    _bindings: new Map(),
+    addKeybinding(name, _settings, _flags, _modes, handler) {
+        if (this._bindings.has(name))
+            throw new Error(`${name} added twice`);
+        this._bindings.set(name, handler);
+    },
+    removeKeybinding(name) { this._bindings.delete(name); },
+    _press(name) { this._bindings.get(name)(); },
+};
+
+// Records OSD calls; tests put fake OSD windows in _osdWindows.
+export const osdWindowManager = {
+    _osdWindows: [],
+    _shown: [],
+    show(...args) { this._shown.push(args); },
+    showAll(...args) { this._shown.push(args); },
+};
 
 export { mockUiGroup as uiGroup, mockStage as stage };
 
@@ -98,6 +123,11 @@ function _makeBrightnessReady() {
 
 function _reset() {
     layoutManagerListeners.clear();
+    _state.locked = false;
+    brightnessManager.globalScale = null;
+    wm._bindings.clear();
+    osdWindowManager._osdWindows = [];
+    osdWindowManager._shown = [];
     _state.monitors = [{ x: 0, y: 0, width: 1920, height: 1080 }];
     _state.primaryIndex = 0;
     mockQuickSettings._brightness = null;
@@ -112,7 +142,10 @@ export default {
     layoutManager,
     panel,
     sessionMode,
-    brightnessManager: undefined, // override in tests for GNOME 49+ path
+    brightnessManager,
+    wm,
+    osdWindowManager,
+    _state,
 
     // Test helpers
     _mockSlider: mockSlider,

@@ -21,9 +21,19 @@ const MAP = {
     'resource:///org/gnome/shell/extensions/extension.js': m('extension-base.mjs'),
 };
 
+// src/ has no compat.js: the build copies src/compat/gnome45.js or
+// gnome49.js into the zip under that name. Tests pick one with
+// SBP_COMPAT=45|49 (default 49).
+const SRC = pathToFileURL(path.join(__dirname, '..', 'src') + path.sep).href;
+const COMPAT = pathToFileURL(path.join(__dirname, '..', 'src', 'compat',
+    `gnome${process.env.SBP_COMPAT ?? '49'}.js`)).href;
+
 export async function resolve(specifier, context, nextResolve) {
     if (MAP[specifier]) {
         return { shortCircuit: true, url: MAP[specifier] };
+    }
+    if (specifier === './compat.js' && context.parentURL?.startsWith(SRC)) {
+        return { shortCircuit: true, url: COMPAT };
     }
     return nextResolve(specifier, context);
 }

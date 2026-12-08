@@ -6,7 +6,6 @@ export function makeSettings(overrides = {}) {
         'monitors': 'all',
         'builtin-monitor': '',
         'use-backlight': false,
-        'dimming-mode': 'overlay',
         'clone-mouse': false,
         ...overrides,
     };

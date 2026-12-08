@@ -107,7 +107,9 @@ test: all
 	  echo "       Install via nvm: nvm install 20"; \
 	  exit 1; \
 	fi
-	node --import ./test/register.mjs --test test/*.test.mjs
+	@# src/ has a compat file per GNOME line; run the tests against each.
+	SBP_COMPAT=45 node --import ./test/register.mjs --test test/*.test.mjs
+	SBP_COMPAT=49 node --import ./test/register.mjs --test test/*.test.mjs
 	@if command -v gjs >/dev/null 2>&1; then \
 	  gjs -m test/gjs-schema.gjs; \
 	else \

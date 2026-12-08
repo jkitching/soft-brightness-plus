@@ -1,223 +1,139 @@
-import { test, describe } from 'node:test';
+// SoftBrightnessExtension: keyboard shortcuts and the shortcut OSD.
+// Runs against compat/gnome49.js by default (SBP_COMPAT=45 for the other).
+import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 
-// ── Bug 3: inhibit_cursor_visibility GNOME 46 compat (issues #51, #53) ──
-//
-// GNOME 46 removed Meta.CursorTracker.inhibit/uninhibit_cursor_visibility.
-// The current code calls them unconditionally → TypeError.
+import Gio from './mocks/gio.mjs';
+import Main from './mocks/main.mjs';
+import St from './mocks/st.mjs';
+import { makeSettings } from './mocks/settings-factory.mjs';
+import SoftBrightnessExtension from '../src/extension.js';
 
-class CursorManager_BUGGY {
-    constructor(cursorTracker) {
-        this._cursorTracker = cursorTracker;
-        this._cursorHidden = false;
-        this._cursorUnfocusInhibited = false;
-    }
+const quietLogger = { log() {}, log_debug() {} };
 
-    _hideSystemCursor(seat) {
-        if (!this._cursorUnfocusInhibited) {
-            seat.inhibit_unfocus();
-            this._cursorUnfocusInhibited = true;
-        }
-        if (!this._cursorHidden) {
-            this._cursorHidden = true;
-            this._cursorTracker.inhibit_cursor_visibility(); // BUG: may not exist
-        }
-    }
-
-    _showSystemCursor(seat) {
-        if (this._cursorUnfocusInhibited) {
-            seat.uninhibit_unfocus();
-            this._cursorUnfocusInhibited = false;
-        }
-        if (this._cursorHidden) {
-            this._cursorHidden = false;
-            this._cursorTracker.uninhibit_cursor_visibility(); // BUG: may not exist
-        }
-    }
+// Only what the shortcut code touches; enable() needs the whole shell.
+function makeExtension(settings = {}) {
+    const ext = new SoftBrightnessExtension({ uuid: 'soft-brightness-plus@joelkitching.com' });
+    ext._settings = makeSettings({ 'min-brightness': 0.1, ...settings });
+    ext._logger = quietLogger;
+    return ext;
 }
 
-class CursorManager_FIXED {
-    constructor(cursorTracker) {
-        this._cursorTracker = cursorTracker;
-        this._cursorHidden = false;
-        this._cursorUnfocusInhibited = false;
-    }
+const brightness = ext => ext._settings.get_double('current-brightness');
 
-    _hideSystemCursor(seat) {
-        if (!this._cursorUnfocusInhibited) {
-            seat.inhibit_unfocus();
-            this._cursorUnfocusInhibited = true;
-        }
-        if (!this._cursorHidden) {
-            this._cursorHidden = true;
-            if (typeof this._cursorTracker.inhibit_cursor_visibility === 'function')
-                this._cursorTracker.inhibit_cursor_visibility();
-        }
-    }
+describe('keyboard shortcuts', () => {
+    beforeEach(() => Main._reset());
 
-    _showSystemCursor(seat) {
-        if (this._cursorUnfocusInhibited) {
-            seat.uninhibit_unfocus();
-            this._cursorUnfocusInhibited = false;
-        }
-        if (this._cursorHidden) {
-            this._cursorHidden = false;
-            if (typeof this._cursorTracker.uninhibit_cursor_visibility === 'function')
-                this._cursorTracker.uninhibit_cursor_visibility();
-        }
-    }
-}
-
-function makeSeat() {
-    const calls = [];
-    return {
-        inhibit_unfocus() { calls.push('inhibit_unfocus'); },
-        uninhibit_unfocus() { calls.push('uninhibit_unfocus'); },
-        _calls: calls,
-    };
-}
-
-describe('extension.js – inhibit_cursor_visibility GNOME 46 compat (issues #51, #53)', () => {
-    test('BUG: _hideSystemCursor crashes when inhibit_cursor_visibility is missing', () => {
-        const tracker = {}; // GNOME 46: method doesn't exist
-        const mgr = new CursorManager_BUGGY(tracker);
-        assert.throws(() => mgr._hideSystemCursor(makeSeat()), TypeError,
-            'confirms bug: TypeError when calling missing method');
+    test('added while the overlay brightness is independent', () => {
+        const ext = makeExtension();
+        ext._syncKeybindings();
+        assert.deepEqual([...Main.wm._bindings.keys()].sort(), ['brightness-down', 'brightness-up']);
+        // A second sync doesn't add them twice (the mock throws if it does).
+        ext._syncKeybindings();
     });
 
-    test('BUG: _showSystemCursor crashes when uninhibit_cursor_visibility is missing', () => {
-        const tracker = {};
-        const mgr = new CursorManager_BUGGY(tracker);
-        mgr._cursorHidden = true;
-        assert.throws(() => mgr._showSystemCursor(makeSeat()), TypeError,
-            'confirms bug: TypeError when calling missing method');
+    test('not added while use-backlight is on', () => {
+        const ext = makeExtension({ 'use-backlight': true });
+        ext._syncKeybindings();
+        assert.equal(Main.wm._bindings.size, 0);
     });
 
-    test('FIXED: _hideSystemCursor is safe when methods are missing', () => {
-        const tracker = {};
-        const mgr = new CursorManager_FIXED(tracker);
-        assert.doesNotThrow(() => mgr._hideSystemCursor(makeSeat()));
-        assert.equal(mgr._cursorHidden, true);
+    test('removed while the screen is locked and added back on unlock', () => {
+        const ext = makeExtension();
+        ext._syncKeybindings();
+        Main._state.locked = true;
+        ext._syncKeybindings();
+        assert.equal(Main.wm._bindings.size, 0);
+        Main._state.locked = false;
+        ext._syncKeybindings();
+        assert.equal(Main.wm._bindings.size, 2);
     });
 
-    test('FIXED: _showSystemCursor is safe when methods are missing', () => {
-        const tracker = {};
-        const mgr = new CursorManager_FIXED(tracker);
-        mgr._cursorHidden = true;
-        assert.doesNotThrow(() => mgr._showSystemCursor(makeSeat()));
-        assert.equal(mgr._cursorHidden, false);
-    });
-
-    test('FIXED: seat unfocus inhibit still called even when tracker methods are missing', () => {
-        const tracker = {};
-        const seat = makeSeat();
-        const mgr = new CursorManager_FIXED(tracker);
-        mgr._hideSystemCursor(seat);
-        assert.deepEqual(seat._calls, ['inhibit_unfocus']);
-        mgr._showSystemCursor(seat);
-        assert.deepEqual(seat._calls, ['inhibit_unfocus', 'uninhibit_unfocus']);
-    });
-
-    test('FIXED: hide/show calls tracker methods when they exist (older GNOME)', () => {
-        const calls = [];
-        const tracker = {
-            inhibit_cursor_visibility() { calls.push('inhibit'); },
-            uninhibit_cursor_visibility() { calls.push('uninhibit'); },
-        };
-        const mgr = new CursorManager_FIXED(tracker);
-        mgr._hideSystemCursor(makeSeat());
-        assert.deepEqual(calls, ['inhibit']);
-        mgr._showSystemCursor(makeSeat());
-        assert.deepEqual(calls, ['inhibit', 'uninhibit']);
+    test('removed when use-backlight is turned on', () => {
+        const ext = makeExtension();
+        ext._syncKeybindings();
+        ext._settings.set_boolean('use-backlight', true);
+        ext._syncKeybindings();
+        assert.equal(Main.wm._bindings.size, 0);
     });
 });
 
-// ── MonitorManager.getMonitors() filter logic ──
+describe('brightness steps', () => {
+    beforeEach(() => Main._reset());
 
-function makeLogger() {
-    return { log() {}, log_debug() {} };
-}
-
-function makeSettings(monitors, builtinMonitor) {
-    return {
-        get_string(key) {
-            if (key === 'monitors') return monitors;
-            if (key === 'builtin-monitor') return builtinMonitor;
-            return '';
-        },
-    };
-}
-
-// Replicate getMonitors() logic from MonitorManager (extension.js:1030-1056)
-// We accept layoutMonitors as a parameter instead of reading Main.layoutManager.monitors
-// so the test can run without GNOME imports.
-function getMonitors(monitorNames, settings, logger, layoutMonitors) {
-    if (monitorNames == null) {
-        logger.log_debug('getMonitors(): _monitorNames not ready yet, returning null');
-        return null;
+    function press(ext, name) {
+        ext._syncKeybindings();
+        Main.wm._press(name);
     }
-    const enabledMonitors = settings.get_string('monitors');
-    if (enabledMonitors == 'all') {
-        return layoutMonitors;
-    } else if (enabledMonitors == 'built-in' || enabledMonitors == 'external') {
-        const builtinMonitorName = settings.get_string('builtin-monitor');
-        const monitors = [];
-        for (let i = 0; i < layoutMonitors.length; i++) {
-            if ((enabledMonitors == 'built-in' && monitorNames[i] == builtinMonitorName) ||
-                (enabledMonitors == 'external' && monitorNames[i] != builtinMonitorName)) {
-                monitors.push(layoutMonitors[i]);
-            }
-        }
-        return monitors;
-    } else {
-        logger.log('Unhandled "monitors" setting = ' + enabledMonitors);
-        return null;
+
+    test('steps by 5% and rounds onto the 5% grid', () => {
+        const ext = makeExtension({ 'current-brightness': 0.83 });
+        press(ext, 'brightness-up');
+        assert.ok(Math.abs(brightness(ext) - 0.9) < 1e-9, `got ${brightness(ext)}`);
+    });
+
+    test('stops at 100%', () => {
+        const ext = makeExtension({ 'current-brightness': 0.98 });
+        press(ext, 'brightness-up');
+        assert.equal(brightness(ext), 1);
+    });
+
+    test('stops at the minimum brightness', () => {
+        const ext = makeExtension({ 'current-brightness': 0.12 });
+        press(ext, 'brightness-down');
+        assert.equal(brightness(ext), 0.1);
+    });
+
+    test('shows the OSD at the new level', () => {
+        const ext = makeExtension({ 'current-brightness': 0.5 });
+        press(ext, 'brightness-down');
+        // Both lines end the call with (..., level, maxLevel).
+        const level = Main.osdWindowManager._shown.at(-1).at(-2);
+        assert.ok(Math.abs(level - 0.45) < 1e-9, `got ${level}`);
+    });
+});
+
+describe('OSD tint', () => {
+    let ext, icon;
+
+    beforeEach(() => {
+        Main._reset();
+        St.Settings.get().accent_color = 'blue';
+        icon = new St.Icon();
+        Main.osdWindowManager._osdWindows = [{ _icon: icon }];
+        ext = makeExtension({ 'current-brightness': 0.5 });
+    });
+
+    function showOurs() {
+        ext._showOsd(0.5);
+        // GNOME's OSD window sets the icon it was given.
+        icon.gicon = Main.osdWindowManager._shown.at(-1).find(a => a instanceof Gio.ThemedIcon);
     }
-}
 
-const LAYOUT_MONITORS = [
-    { index: 0 },  // built-in
-    { index: 1 },  // external #1
-    { index: 2 },  // external #2
-];
-const MONITOR_NAMES = ['Internal Display', 'Dell P2419H', 'LG Ultra Wide'];
-
-describe('MonitorManager.getMonitors() filter logic', () => {
-    test('returns null before monitor names are populated', () => {
-        assert.equal(getMonitors(null, makeSettings('all', ''), makeLogger(), LAYOUT_MONITORS), null);
+    test("tints the extension's OSD icon with the accent colour", () => {
+        showOurs();
+        assert.equal(icon.style, 'color: -st-accent-color;');
     });
 
-    test('"all" returns all layout monitors', () => {
-        const result = getMonitors(MONITOR_NAMES, makeSettings('all', ''), makeLogger(), LAYOUT_MONITORS);
-        assert.equal(result, LAYOUT_MONITORS);
-        assert.equal(result.length, 3);
+    test("clears the tint when GNOME shows its own brightness OSD", () => {
+        showOurs();
+        icon.gicon = Gio.Icon.new_for_string('display-brightness-symbolic');
+        assert.equal(icon.style, null);
+        showOurs();
+        assert.equal(icon.style, 'color: -st-accent-color;');
     });
 
-    test('"built-in" returns only the matching monitor', () => {
-        const result = getMonitors(MONITOR_NAMES, makeSettings('built-in', 'Internal Display'), makeLogger(), LAYOUT_MONITORS);
-        assert.equal(result.length, 1);
-        assert.equal(result[0], LAYOUT_MONITORS[0]);
+    test('falls back to the default blue before GNOME 47', () => {
+        St.Settings.get().accent_color = undefined;
+        showOurs();
+        assert.equal(icon.style, 'color: #3584e4;');
     });
 
-    test('"external" returns monitors not matching built-in', () => {
-        const result = getMonitors(MONITOR_NAMES, makeSettings('external', 'Internal Display'), makeLogger(), LAYOUT_MONITORS);
-        assert.equal(result.length, 2);
-        assert.equal(result[0], LAYOUT_MONITORS[1]);
-        assert.equal(result[1], LAYOUT_MONITORS[2]);
-    });
-
-    test('"built-in" with no matching name returns empty array', () => {
-        const result = getMonitors(MONITOR_NAMES, makeSettings('built-in', 'Nonexistent'), makeLogger(), LAYOUT_MONITORS);
-        assert.deepEqual(result, []);
-    });
-
-    test('"external" with only one monitor treats it as external when name differs', () => {
-        const result = getMonitors(['External Only'], makeSettings('external', 'Internal Display'), makeLogger(), [LAYOUT_MONITORS[0]]);
-        assert.equal(result.length, 1);
-    });
-
-    test('unknown monitors setting returns null', () => {
-        const result = getMonitors(MONITOR_NAMES, makeSettings('invalid-value', ''), makeLogger(), LAYOUT_MONITORS);
-        assert.equal(result, null);
+    test('disable() leaves the OSD icon unstyled and unwatched', () => {
+        showOurs();
+        ext._untintOsdIcons();
+        assert.equal(icon.style, null);
+        icon.gicon = new Gio.ThemedIcon({ name: 'display-brightness-symbolic', use_default_fallbacks: true });
+        assert.equal(icon.style, null);
     });
 });
