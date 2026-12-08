@@ -7,7 +7,8 @@ for GNOME 49-51. Earlier GitHub releases were numbered v1 to v54;
 extensions.gnome.org showed 27.1 to 27.9 for the reviewed builds in
 between.
 
-### Unreleased
+### 2026.12.1
+#### December 8, 2026
 
 - Fix the Built-in monitor list in the preferences staying empty
   (since 27.5 on extensions.gnome.org and 2026.12.0 on GitHub), so the

@@ -1,7 +1,7 @@
 # Versions are year.month.release: 2026.12.0 is the first release of
 # December 2026, 2026.12.1 the next. Used for the git tag, the GitHub
 # release, the zip names and the version-name e.g.o shows.
-VERSION  := 2026.12.0
+VERSION  := 2026.12.1
 UUID     := soft-brightness-plus@joelkitching.com
 DOMAIN   := soft-brightness-plus
 
