@@ -1,0 +1,6 @@
+{
+  "name": "Soft Brightness Plus screenshot stager",
+  "description": "Screenshot-only: sets up Quick Settings, the shortcut OSD and the preferences window and captures them for test/screenshots.sh.",
+  "uuid": "sbp-screenshot-stager@test",
+  "shell-version": ["49", "50", "51"]
+}

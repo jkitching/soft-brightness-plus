@@ -1,6 +1,0 @@
-{
-  "name": "Soft Brightness Plus e.g.o screenshot stager",
-  "description": "Screenshot-only: sets up Quick Settings and the shortcut OSD, captures them and writes their geometry for test/screenshots-ego.sh.",
-  "uuid": "sbp-ego-stager@test",
-  "shell-version": ["49", "50", "51"]
-}

@@ -1,11 +1,13 @@
-// Screenshot-only helper for test/screenshots-ego.sh.
+// Screenshot-only helper for test/screenshots.sh.
 //
-// Once Soft Brightness Plus is enabled, opens Quick Settings with GNOME's
-// brightness slider at 80% and the overlay slider at 50%, captures the
-// screen to /out/menu.png, then shows the extension's shortcut OSD at 50%
-// and captures /out/osd.png. The geometry of both (in screenshot pixels)
-// goes to /out/geometry.env for the host to cut them out. /out/done or
-// /out/error marks the end.
+// Once Soft Brightness Plus is enabled:
+// 1. opens Quick Settings with GNOME's brightness slider at 80% and the
+//    overlay slider at 50% and captures the screen to /out/menu.png;
+// 2. shows the extension's shortcut OSD at 50% and captures /out/osd.png;
+// 3. opens the preferences window and captures it to /out/prefs.png.
+// The geometry of the menu and OSD (in screenshot pixels) goes to
+// /out/geometry.env for the host to cut them out. /out/done or /out/error
+// marks the end.
 //
 // The container has no backlight, so GNOME hides its own slider; it is
 // forced visible here to show it as it looks on a laptop.
@@ -19,6 +21,8 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 const UUID = 'soft-brightness-plus@joelkitching.com';
 const OUT = '/out';
+// Logical height of the preferences window in the README image.
+const PREFS_HEIGHT = 1180;
 
 const sleep = ms => new Promise(resolve => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
     resolve();
@@ -42,7 +46,7 @@ function write(name, text) {
 
 // Captures the stage the way Print Screen does and returns the ratio of
 // screenshot pixels to stage coordinates.
-async function shoot(path) {
+async function shootStage(path) {
     const shooter = new Shell.Screenshot();
     const [content, scale] = await shooter.screenshot_stage_to_content();
     const stream = Gio.MemoryOutputStream.new_resizable();
@@ -63,6 +67,18 @@ function measure(actor) {
     return {x, y, w, h, r};
 }
 
+// Captures a window as its actor draws it, with the client-side shadow
+// and transparent rounded corners. (Shell.Screenshot.screenshot_window
+// does the same but refuses to run here on GNOME 51.)
+async function shootWindow(win, path) {
+    const content = win.get_compositor_private().paint_to_content(null);
+    const stream = Gio.MemoryOutputStream.new_resizable();
+    await Shell.Screenshot.composite_to_stream(
+        content.get_texture(), 0, 0, -1, -1, 1, null, 0, 0, 1, stream);
+    stream.close(null);
+    GLib.file_set_contents(path, stream.steal_as_bytes().toArray());
+}
+
 // PREFIX_X=.. lines for geometry.env, in screenshot pixels.
 function envLines(prefix, m, scale) {
     return Object.entries(m)
@@ -72,7 +88,7 @@ function envLines(prefix, m, scale) {
 export default class EgoStager extends Extension {
     enable() {
         this._run().then(() => write('done', '')).catch(e => {
-            console.error(`sbp-ego-stager: ${e}\n${e.stack}`);
+            console.error(`sbp-screenshot-stager: ${e}\n${e.stack}`);
             write('error', `${e}\n${e.stack}`);
         });
     }
@@ -99,6 +115,14 @@ export default class EgoStager extends Extension {
             source.destroy();
         ext._settings.set_double('current-brightness', 0.5);
 
+        const {scale, panelHeight, menu} = await this._quickSettings();
+        const osd = await this._osd(ext);
+        write('geometry.env', `SCALE=${scale}\nPANEL_H=${panelHeight}\n` +
+            envLines('MENU', menu, scale) + envLines('OSD', osd, scale));
+        await this._prefs();
+    }
+
+    async _quickSettings() {
         const qs = Main.panel.statusArea.quickSettings;
         const gnomeItem = findByClass(qs.menu.box, 'BrightnessItem');
         if (!gnomeItem)
@@ -114,11 +138,13 @@ export default class EgoStager extends Extension {
         showGnomeSlider();
         await sleep(500);
         const menu = measure(qs.menu.box);
-        const scale = await shoot(`${OUT}/menu.png`);
-        const panelHeight = Math.round(Main.panel.height * scale);
-
+        const scale = await shootStage(`${OUT}/menu.png`);
         qs.menu.close();
         await sleep(500);
+        return {scale, panelHeight: Math.round(Main.panel.height * scale), menu};
+    }
+
+    async _osd(ext) {
         ext._showOsd(0.5);
         const osdWindow = Main.osdWindowManager._osdWindows[0];
         for (const w of Main.osdWindowManager._osdWindows) {
@@ -130,9 +156,36 @@ export default class EgoStager extends Extension {
         }
         await sleep(800);
         const osd = measure(osdWindow._hbox);
-        await shoot(`${OUT}/osd.png`);
+        await shootStage(`${OUT}/osd.png`);
+        Main.osdWindowManager.hideAll();
+        return osd;
+    }
 
-        write('geometry.env', `SCALE=${scale}\nPANEL_H=${panelHeight}\n` +
-            envLines('MENU', menu, scale) + envLines('OSD', osd, scale));
+    async _prefs() {
+        // What the Extensions app does through org.gnome.Shell.Extensions.
+        Main.extensionManager.openExtensionPrefs(UUID, '', {});
+        let win = null;
+        for (let i = 0; i < 60 && !win; i++) {
+            await sleep(500);
+            win = global.get_window_actors().map(a => a.meta_window)
+                .find(w => w.get_title()?.includes('Soft Brightness'));
+        }
+        if (!win)
+            throw new Error('the preferences window did not open');
+        Main.overview.hide();
+        Main.activateWindow(win);
+        // Wait until it is placed; a resize before that is ignored.
+        for (let i = 0; i < 40 && win.get_frame_rect().width === 0; i++)
+            await sleep(250);
+        // Tall enough to show every group without scrolling (the default
+        // height shows about half).
+        const area = Main.layoutManager.getWorkAreaForMonitor(Main.layoutManager.primaryIndex);
+        const frame = win.get_frame_rect();
+        const height = Math.min(PREFS_HEIGHT, area.height);
+        win.move_resize_frame(true, frame.x, area.y + Math.floor((area.height - height) / 2),
+            frame.width, height);
+        // Let it lay out and draw.
+        await sleep(2000);
+        await shootWindow(win, `${OUT}/prefs.png`);
     }
 }

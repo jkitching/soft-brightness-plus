@@ -1,26 +1,28 @@
 #!/usr/bin/env bash
-# Runs inside the e2e image (see test/screenshots-ego.sh). Starts headless
-# GNOME Shell at scale 2 with the wallpaper at /wall.png, the extension
-# from /ext.zip and the stager from /ego/stager, then waits for the stager
-# to write /out/done or /out/error.
+# Runs inside the e2e image (see test/screenshots.sh). Starts headless
+# GNOME Shell on a 3840x2400 monitor at scale 2 with the wallpaper at
+# /wall.png, the extension from /ext.zip and the stager from
+# /screenshots/stager, then waits for the stager to write /out/done or
+# /out/error.
 set -euo pipefail
 
 UUID="soft-brightness-plus@joelkitching.com"
-STAGER_UUID="sbp-ego-stager@test"
+STAGER_UUID="sbp-screenshot-stager@test"
 EXTS="${HOME}/.local/share/gnome-shell/extensions"
 
 mkdir -p "${EXTS}/${UUID}"
 unzip -q /ext.zip -d "${EXTS}/${UUID}"
 glib-compile-schemas "${EXTS}/${UUID}/schemas/"
-cp -r /ego/stager "${EXTS}/${STAGER_UUID}"
+cp -r /screenshots/stager "${EXTS}/${STAGER_UUID}"
 
-# Scale 2 gives a sharp image that still reads at e.g.o's thumbnail size.
+# Scale 2 gives sharp images; 1920x1200 logical leaves room for the
+# preferences window.
 mkdir -p "${HOME}/.config"
 cat > "${HOME}/.config/monitors.xml" <<XML
 <monitors version="2"><configuration><layoutmode>logical</layoutmode>
 <logicalmonitor><x>0</x><y>0</y><scale>2</scale><primary>yes</primary>
 <monitor><monitorspec><connector>Meta-0</connector><vendor>MetaVendor</vendor><product>MetaVirtualMonitor</product><serial>0x00</serial></monitorspec>
-<mode><width>1920</width><height>1080</height><rate>60.000</rate></mode></monitor></logicalmonitor>
+<mode><width>3840</width><height>2400</height><rate>60.000</rate></mode></monitor></logicalmonitor>
 </configuration></monitors>
 XML
 
@@ -41,7 +43,7 @@ gjs /e2e/fake-logind.js &
 sleep 1
 
 XDG_SESSION_TYPE=wayland MUTTER_DISABLE_ANIMATIONS=1 \
-    gnome-shell --headless --virtual-monitor 1920x1080 >/tmp/gs.log 2>&1 &
+    gnome-shell --headless --virtual-monitor 3840x2400 >/tmp/gs.log 2>&1 &
 GS_PID=$!
 
 for _ in $(seq 120); do

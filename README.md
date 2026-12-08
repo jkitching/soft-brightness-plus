@@ -1,6 +1,6 @@
 # Soft Brightness Plus Gnome Shell Extension
 
-![Brightness slider in Gnome Shell's system menu](docs/soft-brightness-plus.png)
+![Quick Settings with GNOME's brightness slider and the overlay slider, and the overlay brightness OSD](docs/screenshot.png)
 
 ## Overview
 
