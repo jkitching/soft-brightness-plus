@@ -19,66 +19,38 @@ import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 
-// Stand-in for ui/pointerWatcher.js on GS 51+, which removed it: follows
-// the pointer through the cursor tracker's position-invalidated signal,
-// coalesced to one callback per frame with a BEFORE_REDRAW later, like
-// ui/magnifier.js.  Only the addWatch()/remove() subset CursorManager
-// uses is provided.  Not used before GS 51: before mutter 50 the signal
-// was emitted from meta_display_handle_event(), which skips captured input.
-//
-// From upstream PR #81 by Clément Gayot (Striffly on GitHub).
-export class CursorTrackerPointerWatcher {
-    constructor(cursorTracker) {
-        this._cursorTracker = cursorTracker;
-    }
+import * as Compat from './compat.js';
 
-    addWatch(_interval, fn) {
-        const laters = global.compositor.get_laters();
-        let laterId = 0;
-        const positionId = this._cursorTracker.connect('position-invalidated', () => {
-            if (laterId)
-                return;
-            laterId = laters.add(Meta.LaterType.BEFORE_REDRAW, () => {
-                laterId = 0;
-                fn();
-                return GLib.SOURCE_REMOVE;
-            });
-        });
-        return {
-            remove: () => {
-                this._cursorTracker.disconnect(positionId);
-                if (laterId) {
-                    laters.remove(laterId);
-                    laterId = 0;
-                }
-            },
-        };
-    }
+// Texture pixels per logical pixel of the cursor sprite (#36). Client
+// cursors report it through get_scale(). Theme cursors are loaded at
+// compat.js's scale once mutter shows them, but stay at scale 1 when created
+// while the real cursor is hidden; pick whichever fits the cursor size.
+function spriteScale(cursorTracker, sprite) {
+    const clientScale = cursorTracker.get_scale();
+    if (clientScale !== 1)
+        return 1 / clientScale;
+
+    const [x, y] = global.get_pointer();
+    const view = global.stage.peek_stage_views().find(v =>
+        x >= v.layout.x && x < v.layout.x + v.layout.width &&
+        y >= v.layout.y && y < v.layout.y + v.layout.height);
+    const scale = Compat.themeCursorScale(view?.get_scale() ?? 1);
+    const size = Meta.prefs_get_cursor_size();
+    const width = sprite.get_width();
+    return Math.abs(width / scale - size) < Math.abs(width - size) ? scale : 1;
 }
 
-// Copied almost verbatim from GNOME Shell 49 ui/magnifier.js.  Local
-// additions: the spriteScale getter (used to normalize the cursor
-// hotspot) and the texture node name.
-//
-// Scale handling: cursor sprite textures arrive at different scales
-// depending on the surface under the pointer (shell chrome vs app
-// windows vs XWayland).  The content reports its preferred size in
-// logical pixels by dividing the texture size by the guessed sprite
-// scale, so the rendered cursor size stays constant across surfaces.
+// Based on ui/magnifier.js; draws the sprite at its logical size.
 export const MouseSpriteContent = GObject.registerClass({
     Implements: [Clutter.Content],
 }, class MouseSpriteContent extends GObject.Object {
     _init() {
         super._init();
-        this._scale = 1.0;
-        this._monitorScale = 1.0;
         this._texture = null;
+        this._scale = 1;
     }
 
-    // Scale factor from texture pixels to displayed (logical) pixels.
-    // Hotspot coordinates arrive in texture pixels and must be divided
-    // by this before being used as actor translations.
-    get spriteScale() {
+    get scale() {
         return this._scale;
     }
 
@@ -86,10 +58,9 @@ export const MouseSpriteContent = GObject.registerClass({
         if (!this._texture)
             return [false, 0, 0];
 
-        let width = this._texture.get_width() / this._scale;
-        let height = this._texture.get_height() / this._scale;
-
-        return [true, width, height];
+        return [true,
+            this._texture.get_width() / this._scale,
+            this._texture.get_height() / this._scale];
     }
 
     vfunc_paint_content(actor, node, _paintContext) {
@@ -105,55 +76,252 @@ export const MouseSpriteContent = GObject.registerClass({
         textureNode.add_rectangle(actor.get_content_box());
     }
 
-    _textureScale() {
-        if (!this._texture)
-            return 1;
-
-        /* This is a workaround to guess the sprite scale; while it works fine
-         * in normal scenarios, it's not guaranteed to work in all the cases,
-         * and so we should actually add an API to mutter that will allow us
-         * to know the real sprite texture scaling in order to adapt it to the
-         * wanted one. */
-        let avgSize = (this._texture.get_width() + this._texture.get_height()) / 2;
-        return Math.max(1, Math.floor(avgSize / Meta.prefs_get_cursor_size() + .1));
-    }
-
-    _recomputeScale() {
-        let scale = this._textureScale() / this._monitorScale;
-
-        if (this._scale !== scale) {
-            this._scale = scale;
-            return true;
-        }
-        return false;
-    }
-
     get texture() {
         return this._texture;
     }
 
-    set texture(coglTexture) {
-        if (this._texture === coglTexture)
+    setSprite(coglTexture, scale) {
+        if (this._texture === coglTexture && this._scale === scale)
             return;
 
-        let oldTexture = this._texture;
+        const resized = !this._texture || !coglTexture || this._scale !== scale ||
+            this._texture.get_width() !== coglTexture.get_width() ||
+            this._texture.get_height() !== coglTexture.get_height();
         this._texture = coglTexture;
+        this._scale = scale;
         this.invalidate();
-
-        if (!oldTexture || !coglTexture ||
-            oldTexture.get_width() !== coglTexture.get_width() ||
-            oldTexture.get_height() !== coglTexture.get_height()) {
-            this._recomputeScale();
-            this.invalidate_size();
-        }
-    }
-
-    // Intentionally unused by the extension (kept for upstream parity):
-    // the clone lives in uiGroup's logical coordinate space, so the
-    // monitor scale stays at 1.0, unlike the magnifier's zoom regions.
-    set monitorScale(monitorScale) {
-        this._monitorScale = monitorScale;
-        if (this._recomputeScale())
+        if (resized)
             this.invalidate_size();
     }
 });
+
+// Cursor handling
+export class CursorManager {
+    constructor(logger, settings, overlayManager) {
+        this._logger = logger;
+        this._settings = settings;
+        this._overlayManager = overlayManager;
+
+        // Set by setChangeHook
+        this._changeHookFn = null;
+
+        // State trackers
+        this._active = false;
+        this._cloned = false;
+
+        // Set/destroyed by enable/disable
+        this._enableTimeoutId = null;
+        this._cloneMouseSetting = null;
+
+        // Set/destroyed by _enableCloningMouse/_disableCloningMouse
+        this._cursorTracker = null;
+        this._cursorSprite = null;
+        this._cursorActor = null;
+        this._cursorHider = null;
+        this._cursorWatch = null;
+        this._spriteLater = 0;
+
+        // Set/destroyed by _hideSystemCursor/_showSystemCursor
+        this._cursorUnfocusInhibited = false;
+        this._cursorHidden = false;
+    }
+
+    setChangeHook(fn) {
+        this._changeHookFn = fn;
+    }
+
+    enable() {
+        // First 500ms: For some reason, starting the mouse cloning at this
+        // stage fails when gnome-shell is restarting on x11 and the mouse
+        // listener doesn't receive any events.  Adding a small delay before
+        // starting the whole mouse cloning business helps.
+        this._enableTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
+            this._enableTimeoutId = null;
+            this._enable();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _enable() {
+        this._cloneMouseSetting = this._settings.get_boolean('clone-mouse');
+        this.setActive(true);
+        this._settings.connectObject(
+            'changed::clone-mouse', this._on_clone_mouse_change.bind(this), this);
+    }
+
+    setActive(active, notify = true) {
+        this._active = active;
+        this._update(notify);
+    }
+
+    _update(notify = true) {
+        const newCloned = !!(this._cloneMouseSetting && this._active);
+        if (newCloned === this._cloned) {
+            return;
+        }
+
+        if (newCloned) {
+            this._logger.log_debug('CursorManager: enable mouse cloning');
+            this._enableCloningMouse();
+        } else {
+            this._logger.log_debug('CursorManager: disable mouse cloning');
+            this._disableCloningMouse();
+        }
+        this._cloned = newCloned;
+
+        if (notify && this._changeHookFn !== null) {
+            this._changeHookFn();
+        }
+    }
+
+    disable() {
+        if (this._enableTimeoutId !== null) {
+            GLib.source_remove(this._enableTimeoutId);
+            this._enableTimeoutId = null;
+        }
+        this._changeHookFn = null;
+        this._settings.disconnectObject(this);
+        this.setActive(false);
+    }
+
+
+    _on_clone_mouse_change() {
+        const cloneMouse = this._settings.get_boolean('clone-mouse');
+        if (cloneMouse === this._cloneMouseSetting) {
+            this._logger.log_debug('_on_clone_mouse_change(): no setting change, no change');
+            return;
+        }
+        if (cloneMouse) {
+            // Starting to clone mouse
+            this._logger.log_debug('_on_clone_mouse_change(): starting mouse cloning');
+            this._cloneMouseSetting = true;
+            this._update();
+        } else {
+            this._logger.log_debug('_on_clone_mouse_change(): stopping mouse cloning');
+            this._cloneMouseSetting = false;
+            this._update();
+        }
+    }
+
+    _enableCloningMouse() {
+        this._logger.log_debug('_enableCloningMouse()');
+
+        this._cursorTracker = Compat.getCursorTracker();
+        this._cursorHider = new Compat.CursorHider(this._cursorTracker);
+
+        this._cursorSprite = new Clutter.Actor({ request_mode: Clutter.RequestMode.CONTENT_SIZE });
+        this._cursorSprite.content = new MouseSpriteContent();
+
+        this._cursorActor = new Clutter.Actor();
+        this._cursorActor.add_child(this._cursorSprite);
+
+        if (this._cursorWatch == null) {
+            this._overlayManager.addActor(this._cursorActor);
+            this._cursorTracker.connectObject(
+                'cursor-changed', this._updateMouseSprite.bind(this),
+                'visibility-changed', this._updateMouseSprite.bind(this),
+                this);
+            this._cursorWatch = Compat.addPointerWatch(this._cursorTracker, this._updateMousePosition.bind(this));
+
+            this._updateMouseSprite();
+            this._updateMousePosition();
+
+            // get_sprite() can be null until mutter has prepared the cursor,
+            // with no cursor-changed after that; retry for up to 60 frames.
+            if (!this._cursorSprite.content.texture) {
+                let frames = 60;
+                const laters = global.compositor.get_laters();
+                this._spriteLater = laters.add(Meta.LaterType.BEFORE_REDRAW, () => {
+                    this._updateMouseSprite();
+                    if (this._cursorSprite.content.texture || --frames === 0) {
+                        this._spriteLater = 0;
+                        return GLib.SOURCE_REMOVE;
+                    }
+                    return GLib.SOURCE_CONTINUE;
+                });
+            }
+        }
+
+        this._hideSystemCursor();
+    }
+
+    _disableCloningMouse() {
+        if (this._cursorWatch != null) {
+            this._logger.log_debug('_stopCloningMouse()');
+
+            this._cursorWatch.remove();
+            this._cursorWatch = null;
+
+            if (this._spriteLater) {
+                global.compositor.get_laters().remove(this._spriteLater);
+                this._spriteLater = 0;
+            }
+
+            this._cursorTracker.disconnectObject(this);
+
+            this._overlayManager.removeActor(this._cursorActor);
+        }
+
+        this._showSystemCursor();
+
+        this._logger.log_debug('_disableCloningMouse()');
+
+        this._cursorTracker = null;
+        this._cursorSprite.destroy();
+        this._cursorSprite = null;
+        this._cursorActor.destroy();
+        this._cursorActor = null;
+        this._cursorHider = null;
+    }
+
+    _updateMousePosition() {
+        const [x, y] = global.get_pointer();
+        this._cursorActor.set_position(x, y);
+    }
+
+    _updateMouseSprite() {
+        const sprite = this._cursorTracker.get_sprite();
+        if (sprite) {
+            this._cursorSprite.content.setSprite(sprite, spriteScale(this._cursorTracker, sprite));
+            this._cursorSprite.show();
+        } else {
+            this._cursorSprite.hide();
+        }
+
+        // The hotspot is in texture pixels too.
+        const scale = this._cursorSprite.content.scale;
+        const [xHot, yHot] = this._cursorTracker.get_hot();
+        this._cursorSprite.set({
+            translation_x: -xHot / scale,
+            translation_y: -yHot / scale,
+        });
+    }
+
+    _showSystemCursor() {
+        const seat = Compat.getDefaultSeat();
+
+        if (this._cursorUnfocusInhibited) {
+            seat.uninhibit_unfocus();
+            this._cursorUnfocusInhibited = false;
+        }
+
+        if (this._cursorHidden) {
+            this._cursorHidden = false;
+            this._cursorHider.show();
+        }
+    }
+
+    _hideSystemCursor() {
+        const seat = Compat.getDefaultSeat();
+
+        if (!this._cursorUnfocusInhibited) {
+            seat.inhibit_unfocus();
+            this._cursorUnfocusInhibited = true;
+        }
+
+        if (!this._cursorHidden) {
+            this._cursorHidden = true;
+            this._cursorHider.hide();
+        }
+    }
+}

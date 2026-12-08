@@ -4,9 +4,10 @@
     <value value="1" nick="built-in"/>
     <value value="2" nick="external"/>
   </enum>
-  <enum id="org.gnome.shell.extensions.soft-brightness-plus.dimming-mode">
-    <value value="0" nick="overlay"/>
-    <value value="1" nick="shader"/>
+  <enum id="org.gnome.shell.extensions.soft-brightness-plus.prevent-unredirect">
+    <value value="0" nick="never"/>
+    <value value="1" nick="when-correcting"/>
+    <value value="2" nick="always"/>
   </enum>
   <schema id="org.gnome.shell.extensions.soft-brightness-plus" path="/org/gnome/shell/extensions/soft-brightness-plus/">
     <key name="use-backlight" type="b">
@@ -24,18 +25,16 @@
       <summary>Builtin monitor.</summary>
       <description>The name of the built-in monitor.</description>
     </key>
-    <key name="dimming-mode" enum="org.gnome.shell.extensions.soft-brightness-plus.dimming-mode">
-      <default>"overlay"</default>
-      <summary>Dimming method.</summary>
-      <description>How the screen is darkened. "overlay" places a
-      translucent black layer over each dimmed monitor; it works on
-      all hardware. "shader" scales pixel colours with a GPU shader
-      applied to each window and shell layer, like lowering a
-      backlight; it can glitch or cost performance on some GPUs and
-      drivers. Shader is not yet available on GNOME 51 and later,
-      where the overlay is always used.</description>
+    <key name="prevent-unredirect" enum="org.gnome.shell.extensions.soft-brightness-plus.prevent-unredirect">
+      <default>"when-correcting"</default>
+      <summary>Prevent window unredirecting behavior.</summary>
+      <description>If set to never, unredirection is never
+      prevented. If set to when-correcting, unredirection will be
+      prevented when the brightness is not at the maximum setting (and
+      an alpha layer is lowering the brightness). If set to always,
+      window unredirection will always be prevented when this
+      extension is active, allowing tear-free display.</description>
     </key>
-
     <key name="min-brightness" type="d">
       <range min="0" max="1"/>
       <default>0.1</default>
@@ -54,26 +53,22 @@
       <description>When enabled, the mouse cursor follows the
       brightness setting. When disabled, the mouse cursor always
       remains at full brightness. Controlling mouse cursor brightness
-      can sometimes show the wrong cursor and introduce cursor lag,
-      and may prevent the display from sleeping (the software cursor
-      loop keeps the screen active). Disable it if you encounter
-      cursor issues or if your computer stops sleeping. Note that
-      when other Gnome Shell components clone the mouse (like the
+      can sometimes show the wrong cursor and introduce cursor lag.
+      You may want to disable it if you encounter cursor issues.  Note
+      that when other Gnome Shell components clone the mouse (like the
       Zoom accessibility feature), this feature may not work correctly,
       or there may be multiple cursors shown on the screen.
       </description>
     </key>
     <key name="brightness-up" type="as">
-      <default>['&lt;Shift&gt;XF86MonBrightnessUp']</default>
+      <default>['&lt;Control&gt;XF86MonBrightnessUp']</default>
       <summary>Keyboard shortcut: increase brightness.</summary>
-      <description>Keyboard shortcut to increase the brightness by one step (5%).
-      Set to an empty list to disable.</description>
+      <description>Increases the overlay brightness by 5% while use-backlight is off. An empty list disables it.</description>
     </key>
     <key name="brightness-down" type="as">
-      <default>['&lt;Shift&gt;XF86MonBrightnessDown']</default>
+      <default>['&lt;Control&gt;XF86MonBrightnessDown']</default>
       <summary>Keyboard shortcut: decrease brightness.</summary>
-      <description>Keyboard shortcut to decrease the brightness by one step (5%).
-      Set to an empty list to disable.</description>
+      <description>Decreases the overlay brightness by 5% while use-backlight is off. An empty list disables it.</description>
     </key>
     <key name="debug" type="b">
       <default>false</default>

@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import Adw from 'gi://Adw';
+import Gdk from 'gi://Gdk';
 import GObject from 'gi://GObject';
 import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk';
@@ -24,14 +25,7 @@ import {
     gettext as _,
 } from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
-import * as Config from 'resource:///org/gnome/Shell/Extensions/js/misc/config.js';
-
 import * as Utils from './utils.js';
-
-// In GS 51, Shell.GLSLEffect was removed; until the shader is ported,
-// the extension always uses the overlay there (see SHADER_SUPPORTED in
-// extension.js).
-const SHADER_AVAILABLE = parseInt(Config.PACKAGE_VERSION) < 51;
 
 export default class SoftBrightnessPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
@@ -45,6 +39,41 @@ const PreferencesPage = GObject.registerClass(class PreferencesPage extends Adw.
 
         this._settings = settings;
         this._metadata = metadata;
+
+        {
+            const group = new Adw.PreferencesGroup();
+
+            this.title_label = new Gtk.Label({
+                use_markup: true,
+                label: '<span size="large" weight="heavy">' +
+                    _('Soft Brightness Plus') + '</span>',
+                hexpand: true,
+                halign: Gtk.Align.CENTER,
+            });
+            group.add(this.title_label);
+
+            const versionString = this._metadata['version-name'] + ' / git ' + this._metadata['vcs_revision'];
+            this.version_label = new Gtk.Label({
+                use_markup: true,
+                label: '<span size="small">' + _('Version') +
+                    ' ' + versionString + '</span>',
+                hexpand: true,
+                halign: Gtk.Align.CENTER,
+            });
+            group.add(this.version_label);
+
+            this.link_label = new Gtk.Label({
+                use_markup: true,
+                label: '<span size="small"><a href="' + this._metadata.url + '">' +
+                    this._metadata.url + '</a></span>',
+                hexpand: true,
+                halign: Gtk.Align.CENTER,
+                margin_bottom: this.margin_bottom,
+            });
+            group.add(this.link_label);
+
+            this.add(group);
+        }
 
         {
             const group = new Adw.PreferencesGroup();
@@ -78,7 +107,7 @@ const PreferencesPage = GObject.registerClass(class PreferencesPage extends Adw.
                 title: _('Built-in monitor:'),
                 subtitle: this._getDescription('builtin-monitor'),
             });
-            Utils.newDisplayConfig(this._metadata['path'], (function(proxy, error) {
+            Utils.newDisplayConfig((function(proxy, error) {
                 if (error) {
                     console.log('Cannot get DisplayConfig: ' + error);
                     return;
@@ -90,29 +119,68 @@ const PreferencesPage = GObject.registerClass(class PreferencesPage extends Adw.
             }).bind(this));
             group.add(this.builtinMonitorControl);
 
-            // Order matches the dimming-mode enum values (overlay=0, shader=1).
-            const dimmingModel = new Gtk.StringList();
-            dimmingModel.append(_('Overlay'));
-            dimmingModel.append(_('Shader'));
-            // Short subtitle here; the schema description has the details.
-            this.dimming_mode_control = new Adw.ComboRow({
-                title: _('Dimming method:'),
-                subtitle: SHADER_AVAILABLE
-                    ? _('Overlay works everywhere. Shader dims like a backlight, but may glitch on some GPUs.')
-                    : _('Shader dimming is not yet available on GNOME 51.'),
-                model: dimmingModel,
-                selected: SHADER_AVAILABLE ? this._settings.get_enum('dimming-mode') : 0,
-                sensitive: SHADER_AVAILABLE,
+            this.add(group);
+        }
+
+        {
+            const group = new Adw.PreferencesGroup({
+                title: _('Full-screen behavior:'),
+                description: this._getDescription('prevent-unredirect'),
             });
-            this.dimming_mode_control.connect('notify::selected', () => {
-                if (this._settings.get_enum('dimming-mode') !== this.dimming_mode_control.selected)
-                    this._settings.set_enum('dimming-mode', this.dimming_mode_control.selected);
+            const selected = this._settings.get_enum('prevent-unredirect');
+
+            let row;
+
+            row = new Adw.ActionRow({
+                title: _('Do not enforce brightness in full-screen'),
             });
-            this._settings.connect('changed::dimming-mode', () => {
-                if (SHADER_AVAILABLE)
-                    this.dimming_mode_control.set_selected(this._settings.get_enum('dimming-mode'));
+            const option0 = new Gtk.CheckButton();
+            if (selected == 0) {
+                option0.set_active(true);
+            }
+            row.add_prefix(option0);
+            row.set_activatable_widget(option0);
+            group.add(row);
+
+            row = new Adw.ActionRow({
+                title: _('Brightness enforced in full-screen'),
             });
-            group.add(this.dimming_mode_control);
+            const option1 = new Gtk.CheckButton();
+            if (selected == 1) {
+                option1.set_active(true);
+            }
+            option1.set_group(option0);
+            row.add_prefix(option1);
+            row.set_activatable_widget(option1);
+            group.add(row);
+
+            row = new Adw.ActionRow({
+                title: _('Brightness enforced in full-screen, always tear-free'),
+            });
+            const option2 = new Gtk.CheckButton();
+            if (selected == 2) {
+                option2.set_active(true);
+            }
+            option2.set_group(option0);
+            row.add_prefix(option2);
+            row.set_activatable_widget(option2);
+            group.add(row);
+
+            option0.connect('toggled', () => this._settings.set_enum('prevent-unredirect', 0));
+            option1.connect('toggled', () => this._settings.set_enum('prevent-unredirect', 1));
+            option2.connect('toggled', () => this._settings.set_enum('prevent-unredirect', 2));
+            this._settings.connect('changed::prevent-unredirect', () => {
+                if (this.processing_prevent_unredirect) {
+                    return;
+                }
+                this.processing_prevent_unredirect = true;
+                const selected = this._settings.get_enum('prevent-unredirect');
+                const options = [option0, option1, option2];
+                const cur = options.splice(selected, 1)[0];
+                cur.set_active(true);
+                options.forEach((option) => option.set_active(false));
+                this.processing_prevent_unredirect = false;
+            });
 
             this.add(group);
         }
@@ -120,38 +188,22 @@ const PreferencesPage = GObject.registerClass(class PreferencesPage extends Adw.
         {
             const group = new Adw.PreferencesGroup();
 
-            this.min_brightness_control = new Adw.ActionRow({
+            this.min_brightness_control = new Adw.SpinRow({
                 title: _('Minimum brightness (0..1):'),
                 subtitle: this._getDescription('min-brightness'),
+                digits: 2,
+                adjustment: new Gtk.Adjustment({
+                    lower: 0.0,
+                    upper: 1.0,
+                    step_increment: 0.01,
+                }),
             });
-            {
-                const scale = new Gtk.Scale({
-                    orientation: Gtk.Orientation.HORIZONTAL,
-                    adjustment: new Gtk.Adjustment({
-                        lower: 0.0, upper: 1.0,
-                        step_increment: 0.01, page_increment: 0.1,
-                        value: this._settings.get_double('min-brightness'),
-                    }),
-                    digits: 2,
-                    draw_value: true,
-                    value_pos: Gtk.PositionType.RIGHT,
-                    hexpand: true,
-                    width_request: 200,
-                    valign: Gtk.Align.CENTER,
-                });
-                scale.connect('value-changed', () => {
-                    this._settings.set_double('min-brightness', scale.get_value());
-                });
-                this._settings.connect('changed::min-brightness', () => {
-                    scale.set_value(this._settings.get_double('min-brightness'));
-                });
-                this.min_brightness_control.add_suffix(scale);
-            }
+            this._settings.bind('min-brightness', this.min_brightness_control, 'value', Gio.SettingsBindFlags.DEFAULT);
             group.add(this.min_brightness_control);
 
             this.clone_mouse_control = new Adw.SwitchRow({
                 title: _('Mouse cursor brightness control:'),
-                subtitle: _('Dim the cursor with the screen. Turn off if the cursor lags or shows the wrong shape, or if the screen stops sleeping.'),
+                subtitle: this._getDescription('clone-mouse'),
             });
             this._settings.bind('clone-mouse', this.clone_mouse_control, 'active', Gio.SettingsBindFlags.DEFAULT);
             group.add(this.clone_mouse_control);
@@ -169,36 +221,16 @@ const PreferencesPage = GObject.registerClass(class PreferencesPage extends Adw.
         {
             const group = new Adw.PreferencesGroup({
                 title: _('Keyboard shortcuts'),
-                description: _('Default shortcuts use Shift + hardware brightness keys. Clear to disable; use gsettings to set a custom binding.'),
+                description: _('Adjust the overlay brightness while it is controlled independently.'),
             });
-
-            group.add(this._buildShortcutRow(_('Increase brightness'), 'brightness-up'));
-            group.add(this._buildShortcutRow(_('Decrease brightness'), 'brightness-down'));
-
+            this._settings.bind('use-backlight', group, 'sensitive', Gio.SettingsBindFlags.INVERT_BOOLEAN);
+            group.add(new ShortcutRow(this._settings, 'brightness-up', _('Increase brightness')));
+            group.add(new ShortcutRow(this._settings, 'brightness-down', _('Decrease brightness')));
             this.add(group);
         }
 
         {
             const group = new Adw.PreferencesGroup();
-
-            const versionString = this._metadata['version'] + ' / git ' + this._metadata['vcs_revision'];
-            this.version_label = new Gtk.Label({
-                use_markup: true,
-                label: '<span size="small">' + _('Version') +
-                    ' ' + versionString + '</span>',
-                hexpand: true,
-                halign: Gtk.Align.CENTER,
-            });
-            group.add(this.version_label);
-
-            this.link_label = new Gtk.Label({
-                use_markup: true,
-                label: '<span size="small"><a href="' + this._metadata.url + '">' +
-                    this._metadata.url + '</a></span>',
-                hexpand: true,
-                halign: Gtk.Align.CENTER,
-            });
-            group.add(this.link_label);
 
             const copyright1 = new Gtk.Label({
                 use_markup: true,
@@ -228,41 +260,6 @@ const PreferencesPage = GObject.registerClass(class PreferencesPage extends Adw.
 
     _getDescription(name) {
         return _(this._settings.settings_schema.get_key(name).get_description());
-    }
-
-    _buildShortcutRow(title, settingKey) {
-        const row = new Adw.ActionRow({ title });
-
-        const shortcutLabel = new Gtk.ShortcutLabel({
-            disabled_text: _('Disabled'),
-            valign: Gtk.Align.CENTER,
-        });
-
-        const refresh = () => {
-            const vals = this._settings.get_strv(settingKey);
-            shortcutLabel.accelerator = vals.length ? vals[0] : '';
-        };
-        refresh();
-        this._settings.connect(`changed::${settingKey}`, refresh);
-
-        const clearButton = new Gtk.Button({
-            label: _('Clear'),
-            valign: Gtk.Align.CENTER,
-        });
-        clearButton.add_css_class('flat');
-        clearButton.connect('clicked', () => this._settings.set_strv(settingKey, []));
-
-        const resetButton = new Gtk.Button({
-            label: _('Reset'),
-            valign: Gtk.Align.CENTER,
-        });
-        resetButton.add_css_class('flat');
-        resetButton.connect('clicked', () => this._settings.reset(settingKey));
-
-        row.add_suffix(shortcutLabel);
-        row.add_suffix(clearButton);
-        row.add_suffix(resetButton);
-        return row;
     }
 
     _bindBuiltinMonitorControl() {
@@ -308,3 +305,82 @@ const PreferencesPage = GObject.registerClass(class PreferencesPage extends Adw.
         });
     }
 });
+
+// Shows the shortcut stored in a string-array key; activating the row records
+// a new one.
+const ShortcutRow = GObject.registerClass(class ShortcutRow extends Adw.ActionRow {
+    constructor(settings, key, title) {
+        super({title, activatable: true});
+        this._settings = settings;
+        this._key = key;
+
+        const label = new Gtk.ShortcutLabel({
+            disabled_text: _('Disabled'),
+            valign: Gtk.Align.CENTER,
+        });
+        const reset = new Gtk.Button({
+            icon_name: 'edit-undo-symbolic',
+            tooltip_text: _('Reset'),
+            valign: Gtk.Align.CENTER,
+        });
+        reset.add_css_class('flat');
+        reset.connect('clicked', () => settings.reset(key));
+        this.add_suffix(label);
+        this.add_suffix(reset);
+
+        const sync = () => {
+            label.accelerator = settings.get_strv(key)[0] ?? '';
+            reset.sensitive = settings.get_user_value(key) !== null;
+        };
+        const changedId = settings.connect(`changed::${key}`, sync);
+        this.connect('destroy', () => settings.disconnect(changedId));
+        sync();
+
+        this.connect('activated', () => this._record());
+    }
+
+    _record() {
+        const box = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL});
+        box.append(new Adw.HeaderBar());
+        box.append(new Adw.StatusPage({
+            title: _('Press a key combination'),
+            description: _('Backspace disables the shortcut; Escape cancels.'),
+            icon_name: 'preferences-desktop-keyboard-shortcuts-symbolic',
+            vexpand: true,
+        }));
+        const dialog = new Adw.Window({
+            title: this.title,
+            modal: true,
+            transient_for: this.get_root(),
+            default_width: 440,
+            content: box,
+        });
+
+        const controller = new Gtk.EventControllerKey({
+            propagation_phase: Gtk.PropagationPhase.CAPTURE,
+        });
+        controller.connect('key-pressed', (_controller, keyval, _keycode, state) => {
+            const mods = state & Gtk.accelerator_get_default_mod_mask();
+            keyval = Gdk.keyval_to_lower(keyval);
+            if (!mods && keyval === Gdk.KEY_Escape) {
+                dialog.close();
+            } else if (!mods && keyval === Gdk.KEY_BackSpace) {
+                this._settings.set_strv(this._key, []);
+                dialog.close();
+            } else if (Gtk.accelerator_valid(keyval, mods) && (mods || isStandaloneKey(keyval))) {
+                // Without a modifier, only keys that don't type text.
+                this._settings.set_strv(this._key, [Gtk.accelerator_name(keyval, mods)]);
+                dialog.close();
+            }
+            return Gdk.EVENT_STOP;
+        });
+        dialog.add_controller(controller);
+        dialog.present();
+    }
+});
+
+// Function keys and XF86 keys (brightness, media).
+function isStandaloneKey(keyval) {
+    return (keyval >= Gdk.KEY_F1 && keyval <= Gdk.KEY_F35) ||
+        (keyval >= 0x1008ff00 && keyval <= 0x1008ffff);
+}

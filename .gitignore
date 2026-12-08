@@ -6,3 +6,4 @@
 /build
 *.zip
 node_modules/
+schemas/gschemas.compiled

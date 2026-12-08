@@ -29,7 +29,7 @@ export class Logger {
     }
 
     get_version() {
-        return this._metadata['version'] + ' / git ' + this._metadata['vcs_revision'];
+        return this._metadata['version-name'] + ' / git ' + this._metadata['vcs_revision'];
     }
 
     logVersion() {
