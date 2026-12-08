@@ -3,29 +3,25 @@ name: Release
 on:
   push:
     tags:
-      - 'v*'
+      # Year.month.release, e.g. 2026.12.0
+      - '20[0-9][0-9].*'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag to release (e.g. v50). Use to retrigger a failed release after fixing the issue.'
+        description: 'Tag to release (e.g. 2026.12.0). Use to retrigger a failed release after fixing the issue.'
         required: true
 
 jobs:
-  # ── Build ────────────────────────────────────────────────────────────────────
-  # Triggered by a tag push (v*) or manually via workflow_dispatch.
-  # Checks out the tagged commit, builds the zip from source, extracts release
-  # notes from the README changelog, creates the GitHub release, and attaches
-  # the zip. Fails early if no changelog entry exists for the version.
-  build:
+  # Checks out the tagged commit, builds both zips (GNOME 45-48 and 49-51),
+  # checks them with Shexli, takes the release notes from CHANGELOG.md and
+  # creates the GitHub release with both zips attached. Fails early if
+  # CHANGELOG.md has no section for the version.
+  release:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    outputs:
-      version: ${{ steps.ver.outputs.version }}
-      tag: ${{ steps.ver.outputs.tag }}
-      zip-name: ${{ steps.ver.outputs.zip-name }}
     steps:
-      - name: Resolve tag and version
+      - name: Resolve the tag
         id: ver
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
@@ -33,48 +29,50 @@ jobs:
           else
             TAG="${GITHUB_REF_NAME}"
           fi
-          VERSION="${TAG#v}"
-          ZIP="soft-brightness-plus@joelkitching.com.v${VERSION}.shell-extension.zip"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "zip-name=${ZIP}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
         with:
           ref: ${{ steps.ver.outputs.tag }}
 
+      - name: Check the Makefile version
+        run: |
+          MAKE_VERSION=$(sed -n 's/^VERSION *:= *//p' Makefile)
+          if [ "${MAKE_VERSION}" != "${{ steps.ver.outputs.tag }}" ]; then
+            echo "ERROR: Makefile VERSION is ${MAKE_VERSION}, tag is ${{ steps.ver.outputs.tag }}."
+            exit 1
+          fi
+
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          VERSION="${{ steps.ver.outputs.tag }}"
+          awk -v v="### ${VERSION}" '$0 == v {found=1; next} found && /^### /{exit} found{print}' \
+            CHANGELOG.md > /tmp/release-notes.md
+          if [ ! -s /tmp/release-notes.md ]; then
+            echo "ERROR: No '### ${VERSION}' section found in CHANGELOG.md."
+            exit 1
+          fi
+
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install -y libglib2.0-bin gettext
-
-      - name: Build extension zip
-        run: make zip VERSION=${{ steps.ver.outputs.version }}
 
       - name: Install uv
         uses: astral-sh/setup-uv@v6
 
-      - name: Check with shexli (e.g.o's upload checker)
-        run: make shexli VERSION=${{ steps.ver.outputs.version }}
-
-      - name: Extract release notes from README
+      - name: Build and check both zips
         run: |
-          VERSION="${{ steps.ver.outputs.version }}"
-          awk "/^### Version ${VERSION}$/{found=1; next} found && /^### /{exit} found{print}" \
-            README.md > /tmp/release-notes.md
-          if [ ! -s /tmp/release-notes.md ]; then
-            echo "ERROR: No '### Version ${VERSION}' section found in README.md."
-            echo "Add a changelog entry under '### Version ${VERSION}' before tagging."
-            exit 1
-          fi
+          make shexli GNOME=45
+          make shexli GNOME=49
 
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ steps.ver.outputs.tag }}"
-          ZIP="${{ steps.ver.outputs.zip-name }}"
           # Delete any existing release for this tag (idempotent retrigger via workflow_dispatch)
           gh release delete "${TAG}" --yes 2>/dev/null || true
           gh release create "${TAG}" \
-            --title "Version ${{ steps.ver.outputs.version }}" \
+            --title "${TAG}" \
             --notes-file /tmp/release-notes.md \
-            "${ZIP}"
+            soft-brightness-plus@joelkitching.com.${TAG}-gnome45-48.shell-extension.zip \
+            soft-brightness-plus@joelkitching.com.${TAG}-gnome49-51.shell-extension.zip

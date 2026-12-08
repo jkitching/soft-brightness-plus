@@ -5,17 +5,19 @@
 The build is a plain `Makefile` (the meson/meson-gse setup is gone; ignore
 any stale `build/meson-*` leftovers).
 
-**For creating a release package:**
+**For creating the release packages:**
 ```bash
-make zip
+make zips
 ```
-Creates `soft-brightness-plus@joelkitching.com.vXX.shell-extension.zip` in
-the repo root (version comes from the `VERSION` variable at the top of the
-Makefile).
+Creates `soft-brightness-plus@joelkitching.com.<VERSION>-gnome45-48.shell-extension.zip`
+and `...-gnome49-51...` in the repo root. `make zip GNOME=45|49` builds
+one (default 49). The version comes from `VERSION` at the top of the
+Makefile.
 
 **For local testing:**
 ```bash
-make install
+make install           # GNOME 49-51 build
+make install GNOME=45  # GNOME 45-48 build
 ```
 Installs to `~/.local/share/gnome-shell/extensions/`. Then restart GNOME
 Shell (Alt+F2, `r` on X11; logout/login on Wayland)
@@ -23,20 +25,21 @@ Shell (Alt+F2, `r` on X11; logout/login on Wayland)
 ## Testing
 
 **Unit tests** (Node.js >= 20.6; imports the real `src/*.js` through the
-`gi://` mock loader in `test/hooks.mjs` + `test/mocks/`):
+`gi://` mock loader in `test/hooks.mjs` + `test/mocks/`; `./compat.js`
+resolves to `src/compat/gnome$SBP_COMPAT.js`, and `make test` runs the
+suite against both):
 ```bash
 make test
 ```
 
-**E2e tests** (containerized GNOME Shell; see `test/e2e.sh` for the
-version matrix):
+**E2e tests** (containerized GNOME Shell; see `test/e2e.sh`):
 ```bash
-make test-e2e            # full matrix
-make test-e2e-gnome49    # GNOME 49 only (wayland-only)
+make test-e2e                   # GNOME 51
+make test-e2e GNOME_VERSION=46  # any of 45 to 51; builds the matching zip
 ```
 
 **Static checks:** `make check` runs syntax, eslint, unit tests and
-Shexli. `make hooks` installs `.githooks/pre-commit` (syntax + lint).
+Shexli on both zips. `make hooks` installs `.githooks/pre-commit` (syntax + lint).
 
 **Running GNOME Shell safely:**
 - Never start `gnome-shell` or `mutter` directly on a machine with a
@@ -73,41 +76,52 @@ journalctl -b 0 /usr/bin/gnome-shell | grep -i "soft-brightness"
 gnome-extensions info soft-brightness-plus@joelkitching.com
 ```
 
+## Versions
+
+Versions are year.month.release: `2026.12.0` is the first release of
+December 2026, `2026.12.1` the next, `2027.1.0` the first of January
+(month not zero-padded; the last number restarts at 0 each month). The
+same string is the git tag, the GitHub release title, the zip names and
+the `version-name` e.g.o shows. e.g.o's version-name allows only
+letters, digits, spaces and dots, up to 16 characters.
+
 ## Version Bump Process
 
-When releasing a new version, create a **separate commit** after all feature commits with the title "Bump to version XX".
+When releasing a new version, create a **separate commit** after all
+feature commits with the title "Bump to version YYYY.M.N".
 
 **Files to update:**
 
-1. **Makefile** - Update the `VERSION` variable (line 1)
-2. **README.md** - Add changelog entry and update download links (~line 215 for download link, top of Changelog section)
-
-**README changelog format:**
-- New section goes above the previous version
-- Keep lines wrapped at ~66 characters
-- Also update the zip filename in the "Download / Install" section
+1. **Makefile**: the `VERSION` variable.
+2. **CHANGELOG.md**: a `### YYYY.M.N` section with a `#### Month D, YYYY`
+   date line, above the previous version. Keep lines wrapped at ~66
+   characters.
+3. **README.md**: the zip name in the install example.
 
 ## GitHub Release Process
 
 ### Before releasing
-1. Update `README.md`: add a `### Version XX` changelog section above the previous version, and update the download link (~line 216) to the new zip filename. **The workflow will fail if this section is missing.**
-2. Commit the version bump (Makefile, README.md) and push to master. CI must be green.
+Commit the version bump and push to master. CI must be green.
 
 ### Triggering the release
-Push a version tag:
+Push the version tag:
 ```bash
-git tag v50
-git push origin v50
+git tag 2026.12.0
+git push origin 2026.12.0
 ```
 
-The Release workflow fires automatically: it checks out the tagged commit, builds the zip, extracts the `### Version XX` section from README.md as release notes (fails if not found), creates the GitHub release and attaches the zip.
+The Release workflow fires on tags that look like a year.month.release
+version. It checks out the tagged commit, checks that the Makefile
+`VERSION` matches the tag, builds and Shexli-checks both zips, takes the
+`### YYYY.M.N` section of CHANGELOG.md as the release notes (fails if
+it's missing), and creates the GitHub release with both zips.
 
-### If the build fails (e.g. missing README section)
+### If the build fails (e.g. missing changelog section)
 Fix the issue, push to master, then retrigger without deleting the tag:
 ```
-GitHub → Actions → Release → Run workflow → enter the tag (e.g. v50)
+GitHub → Actions → Release → Run workflow → enter the tag (e.g. 2026.12.0)
 ```
-Or via CLI: `gh workflow run release.yaml -f tag=v50`
+Or via CLI: `gh workflow run release.yaml -f tag=2026.12.0`
 
 ## extensions.gnome.org (e.g.o)
 
@@ -118,10 +132,16 @@ it for now. Upload messages are short plain text (the comment box
 doesn't render Markdown) saying what changed and why, with plain hyphens
 for version ranges ("45-48").
 
-**Before every upload:** `make shexli` (the analyzer e.g.o runs on
-uploads) and the e2e matrix for every listed shell version. Shexli 0.2.1
+**Before every upload:** `make check` (includes Shexli, the analyzer
+e.g.o runs on uploads, on both zips) and the e2e matrix for every listed
+shell version. Shexli 0.2.1
 reports EGO-M-004 for shell-version "51"; that one is a known false
 positive.
+
+**Page text:** every upload replaces the extension's name, description
+and URL on e.g.o with those in `metadata.json` (`src/metadata.json.in`),
+so edit them there, not on the page. The screenshot is uploaded on the
+page; `make screenshot` regenerates it as `docs/screenshot.png`.
 
 **Checking review status:** `tools/ego-status` lists recent uploads from
 the public API. `tools/ego-status --pending 49,50,51` exits 1 while an
