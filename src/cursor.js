@@ -147,6 +147,8 @@ export class CursorManager {
         this._cursorHider = null;
         this._cursorWatch = null;
         this._spriteLater = 0;
+        this._lastSprite = undefined;
+        this._lastSpriteKey = null;
 
         // Set/destroyed by _hideSystemCursor/_showSystemCursor
         this._cursorUnfocusInhibited = false;
@@ -241,6 +243,8 @@ export class CursorManager {
 
         this._cursorActor = new Clutter.Actor();
         this._cursorActor.add_child(this._cursorSprite);
+        this._lastSprite = undefined;
+        this._lastSpriteKey = null;
 
         if (this._cursorWatch == null) {
             this._overlayManager.addActor(this._cursorActor);
@@ -307,7 +311,17 @@ export class CursorManager {
     }
 
     _updateMouseSprite() {
+        // On GNOME 45 to 48, mutter shows the real cursor again on every
+        // pointer motion and Compat.CursorHider hides it, so this runs on
+        // each visibility-changed; skip it while the cursor is the same.
         const sprite = this._cursorTracker.get_sprite();
+        const [xHot, yHot] = this._cursorTracker.get_hot();
+        const key = `${xHot},${yHot},${this._cursorTracker.get_scale()}`;
+        if (sprite === this._lastSprite && key === this._lastSpriteKey)
+            return;
+        this._lastSprite = sprite;
+        this._lastSpriteKey = key;
+
         if (sprite) {
             this._cursorSprite.content.setSprite(sprite, spriteScale(this._cursorTracker, sprite));
             this._cursorSprite.show();
@@ -317,7 +331,6 @@ export class CursorManager {
 
         // The hotspot is in texture pixels too.
         const scale = this._cursorSprite.content.scale;
-        const [xHot, yHot] = this._cursorTracker.get_hot();
         this._cursorSprite.set({
             translation_x: -xHot / scale,
             translation_y: -yHot / scale,
