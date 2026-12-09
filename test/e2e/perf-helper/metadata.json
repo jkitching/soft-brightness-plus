@@ -1,0 +1,6 @@
+{
+  "name": "Soft Brightness Plus perf helper",
+  "description": "Test-only: moves a virtual pointer and records stage redraws and CPU time when the perf bench asks.",
+  "uuid": "sbp-perf-helper@test",
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51"]
+}
