@@ -75,30 +75,6 @@ export class CursorHider {
     }
 }
 
-// Calls fn at most once per frame while the pointer moves. GNOME 51 removed
-// ui/pointerWatcher.js; this follows the cursor tracker like the magnifier.
-export function addPointerWatch(cursorTracker, fn) {
-    const laters = global.compositor.get_laters();
-    const owner = {};
-    let laterId = 0;
-    cursorTracker.connectObject('position-invalidated', () => {
-        if (laterId)
-            return;
-        laterId = laters.add(Meta.LaterType.BEFORE_REDRAW, () => {
-            laterId = 0;
-            fn();
-            return GLib.SOURCE_REMOVE;
-        });
-    }, owner);
-    return {
-        remove: () => {
-            cursorTracker.disconnectObject(owner);
-            if (laterId)
-                laters.remove(laterId);
-        },
-    };
-}
-
 // Texture pixels per logical pixel of a theme cursor on a stage view with
 // this scale: mutter loads Xcursor images at the scale rounded up, while
 // GNOME 51 renders SVG cursors (St.Cursor) at the exact scale.

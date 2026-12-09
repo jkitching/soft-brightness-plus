@@ -21,6 +21,33 @@ import Meta from 'gi://Meta';
 
 import * as Compat from './compat.js';
 
+// Calls fn at most once per frame while the pointer moves, before that
+// frame is painted, so the clone is drawn where the pointer is in the same
+// frame (like the magnifier in GNOME 51, which removed ui/pointerWatcher.js).
+// ui/pointerWatcher.js polled on a 16 ms timer instead: the clone was a
+// frame behind the pointer and moved at no more than 62.5 Hz (#26).
+function addPointerWatch(cursorTracker, fn) {
+    const laters = global.compositor.get_laters();
+    const owner = {};
+    let laterId = 0;
+    cursorTracker.connectObject('position-invalidated', () => {
+        if (laterId)
+            return;
+        laterId = laters.add(Meta.LaterType.BEFORE_REDRAW, () => {
+            laterId = 0;
+            fn();
+            return GLib.SOURCE_REMOVE;
+        });
+    }, owner);
+    return {
+        remove: () => {
+            cursorTracker.disconnectObject(owner);
+            if (laterId)
+                laters.remove(laterId);
+        },
+    };
+}
+
 // Texture pixels per logical pixel of the cursor sprite (#36). Client
 // cursors report it through get_scale(). Theme cursors are loaded at
 // compat.js's scale once mutter shows them, but stay at scale 1 when created
@@ -221,7 +248,7 @@ export class CursorManager {
                 'cursor-changed', this._updateMouseSprite.bind(this),
                 'visibility-changed', this._updateMouseSprite.bind(this),
                 this);
-            this._cursorWatch = Compat.addPointerWatch(this._cursorTracker, this._updateMousePosition.bind(this));
+            this._cursorWatch = addPointerWatch(this._cursorTracker, this._updateMousePosition.bind(this));
 
             this._updateMouseSprite();
             this._updateMousePosition();

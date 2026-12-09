@@ -16,7 +16,6 @@ const MAP = {
     'system':       m('system.mjs'),
     'resource:///org/gnome/shell/misc/config.js':          m('config.mjs'),
     'resource:///org/gnome/shell/ui/main.js':              m('main.mjs'),
-    'resource:///org/gnome/shell/ui/pointerWatcher.js':    m('pointer-watcher.mjs'),
     'resource:///org/gnome/shell/ui/quickSettings.js':     m('quick-settings.mjs'),
     'resource:///org/gnome/shell/extensions/extension.js': m('extension-base.mjs'),
 };

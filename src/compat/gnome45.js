@@ -21,7 +21,6 @@ import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import * as PointerWatcher from 'resource:///org/gnome/shell/ui/pointerWatcher.js';
 
 // In GS 46, Clutter.Container's actor-added/removed became child-added/removed.
 const containerSignals = Clutter.Container !== undefined;
@@ -102,10 +101,6 @@ export class CursorHider {
         this._cursorTracker.disconnectObject(this);
         this._cursorTracker.set_pointer_visible(true);
     }
-}
-
-export function addPointerWatch(_cursorTracker, fn) {
-    return PointerWatcher.getPointerWatcher().addWatch(1000 / 60, fn);
 }
 
 // Texture pixels per logical pixel of a theme cursor on a stage view with
