@@ -249,8 +249,8 @@ export class CursorManager {
         if (this._cursorWatch == null) {
             this._overlayManager.addActor(this._cursorActor);
             this._cursorTracker.connectObject(
-                'cursor-changed', this._updateMouseSprite.bind(this),
-                'visibility-changed', this._updateMouseSprite.bind(this),
+                'cursor-changed', () => this._updateMouseSprite(true),
+                'visibility-changed', () => this._updateMouseSprite(false),
                 this);
             this._cursorWatch = addPointerWatch(this._cursorTracker, this._updateMousePosition.bind(this));
 
@@ -310,14 +310,16 @@ export class CursorManager {
         this._cursorActor.set_position(x, y);
     }
 
-    _updateMouseSprite() {
-        // On GNOME 45 to 48, mutter shows the real cursor again on every
-        // pointer motion and Compat.CursorHider hides it, so this runs on
-        // each visibility-changed; skip it while the cursor is the same.
+    // On GNOME 45 to 48, mutter shows the real cursor again on every pointer
+    // motion and Compat.CursorHider hides it, so visibility-changed fires on
+    // each move; it skips the update while the sprite looks the same.
+    // cursor-changed always updates: the texture may be reused with new
+    // contents (animated cursors).
+    _updateMouseSprite(changed = true) {
         const sprite = this._cursorTracker.get_sprite();
         const [xHot, yHot] = this._cursorTracker.get_hot();
         const key = `${xHot},${yHot},${this._cursorTracker.get_scale()}`;
-        if (sprite === this._lastSprite && key === this._lastSpriteKey)
+        if (!changed && sprite === this._lastSprite && key === this._lastSpriteKey)
             return;
         this._lastSprite = sprite;
         this._lastSpriteKey = key;
