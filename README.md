@@ -28,7 +28,7 @@ page](https://github.com/jkitching/soft-brightness-plus/releases):
 example:
 
 ``` shell
-gnome-extensions install --force soft-brightness-plus@joelkitching.com.2026.12.1-gnome49-51.shell-extension.zip
+gnome-extensions install --force soft-brightness-plus@joelkitching.com.2026.12.2-gnome49-51.shell-extension.zip
 ```
 
 and log out and back in.

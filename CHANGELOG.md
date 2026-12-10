@@ -7,6 +7,15 @@ for GNOME 49-51. Earlier GitHub releases were numbered v1 to v54;
 extensions.gnome.org showed 27.1 to 27.9 for the reviewed builds in
 between.
 
+### 2026.12.2
+#### December 9, 2026
+
+- Make the dimmed mouse cursor keep up with the pointer on GNOME
+  45-48: it moved at most 62 times a second and a frame behind,
+  which felt sluggish, especially on high refresh rate screens.
+  It also no longer reloads the cursor image on every movement
+  (#26).
+
 ### 2026.12.1
 #### December 8, 2026
 
